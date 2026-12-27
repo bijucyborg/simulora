@@ -54,3 +54,13 @@ Chat-first, open-source planning (OR-Tools) and simulation (SimPy). Apache-2.0.
 - Purchased parts are taken when a kit is started. `shortages.py` gives the exact number missing.
 - The load plan does not know that the shift plan may finish fewer kits.
 - Tests use `tests/data/*.json`, recorded from the example. `web/e2e/systems.spec.ts` needs the example running.
+
+## From a prompt to a tested simulation (trial; `backend/connect/`, `backend/model/`, `backend/agent/guide.py`)
+
+- Not wired into the service yet. `connect/`, `model/tables.py` and `agent/guide.py` must not name any system, record type
+  or example; a test checks this.
+- `connect/shape.py` turns a fixed list of steps into DuckDB queries. Values are always parameters, never query text.
+- `model/build.py` borrows the shift planner until the building blocks exist.
+- Gemini refuses tool schemas with many limits; `_lighter` removes them and our own validation enforces them.
+- Live trial: `backend/.venv/bin/python evals/trial.py [vans|kits|workshop|desk]`. `kits` needs the example systems and
+  `PORT=8101 node connectors/src/server.js` with `CONNECTOR_URL=http://127.0.0.1:8101`; it takes about 6 minutes.

@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import * as odoo from "./odoo.js";
 
 const CONNECTORS = { odoo };
+const ACTIONS = ["collections", "count", "fields", "rows"];
 const SECONDS = Number(process.env.READ_SECONDS ?? 60);
 
 export function explain(error) {
@@ -26,7 +27,8 @@ async function body(request) {
 
 async function answer(request) {
   if (request.method === "GET" && request.url === "/health") return [200, { status: "ok" }];
-  if (request.method !== "POST" || request.url !== "/read") return [404, { problem: "unknown" }];
+  const action = request.url.slice(1);
+  if (request.method !== "POST" || !["read", ...ACTIONS].includes(action)) return [404, { problem: "unknown" }];
   let input;
   try {
     input = await body(request);
@@ -34,12 +36,14 @@ async function answer(request) {
     return [400, { problem: "invalid" }];
   }
   const connector = Object.hasOwn(CONNECTORS, input.connector) ? CONNECTORS[input.connector] : null;
-  if (!connector || !Object.hasOwn(connector.DATASETS, input.dataset)) return [400, { problem: "not_allowed" }];
+  if (!connector || (action === "read" && !Object.hasOwn(connector.DATASETS, input.dataset))) return [400, { problem: "not_allowed" }];
   let timer;
   try {
     const late = new Promise((_, reject) => {
       timer = setTimeout(() => reject(Object.assign(new Error(), { problem: "unreachable" })), SECONDS * 1000);
     });
+    if (action !== "read")
+      return [200, { result: await Promise.race([connector[action](input.settings ?? {}, input), late]) }];
     return [200, { rows: await Promise.race([connector.read(input.settings ?? {}, input.dataset), late]) }];
   } catch (error) {
     return [502, { problem: explain(error) }];

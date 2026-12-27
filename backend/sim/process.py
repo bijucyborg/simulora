@@ -39,6 +39,7 @@ class Outcome:
     busy: dict[str, float] = field(default_factory=dict)
     staffed: dict[str, float] = field(default_factory=dict)
     mean_queue: dict[str, float] = field(default_factory=dict)
+    waited: dict[str, float] = field(default_factory=dict)  # minutes each job spent in queues, once it was picked up
 
 
 def run(jobs: list[Job], staff: list[Staff], *, rng: random.Random, variability: float = 0,
@@ -51,7 +52,8 @@ def run(jobs: list[Job], staff: list[Staff], *, rng: random.Random, variability:
     queues = {st: simpy.PriorityStore(env) for st in stations}
     items = {i for j in jobs for i, _ in (*j.needs, *j.yields)}
     pool = {i: simpy.Container(env, init=(stock or {}).get(i, 0)) for i in items}
-    out = Outcome(busy=defaultdict(float), staffed=defaultdict(float))
+    out = Outcome(busy=defaultdict(float), staffed=defaultdict(float), waited=defaultdict(float))
+    joined: dict[str, float] = {}
     waiting, area, changed = defaultdict(int), defaultdict(float), defaultdict(float)
     order = itertools.count()
     sigma = math.sqrt(math.log1p(variability**2))
@@ -64,6 +66,7 @@ def run(jobs: list[Job], staff: list[Staff], *, rng: random.Random, variability:
     def join(job: Job, step: int, minutes: float) -> None:
         station = job.route[step][0]
         count(station, 1)
+        joined[job.id] = env.now
         queues[station].put(simpy.PriorityItem((job.priority, next(order)), (job, step, minutes)))
 
     def arrive(job: Job, step: int) -> None:
@@ -92,6 +95,7 @@ def run(jobs: list[Job], staff: list[Staff], *, rng: random.Random, variability:
             job, step, minutes = request.value.item
             count(person.station, -1)
             began = env.now
+            out.waited[job.id] += began - joined[job.id]
             finish = began + minutes / person.productive
             if finish > person.end:  # Home time: leave the rest for the next person.
                 yield env.timeout(person.end - began)

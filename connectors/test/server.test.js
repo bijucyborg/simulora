@@ -35,3 +35,11 @@ test("no data set can hold a password or pay", () => {
   const all = JSON.stringify(DATASETS);
   for (const word of ["res.users", "hr.", "password", "account."]) assert.ok(!all.includes(word), word);
 });
+
+test("discovery refuses hidden and invented record types before contacting the system", async () => {
+  const odoo = await import("../src/odoo.js");
+  const settings = { url: "http://127.0.0.1:9", database: "d", username: "u", password: "secret" };
+  for (const collection of ["ir.config_parameter", "res.users", "mail.message", "sale.order; DROP", "", undefined])
+    for (const action of ["count", "fields", "rows"])
+      await assert.rejects(async () => odoo[action](settings, { collection }), { problem: "not_allowed" });
+});
