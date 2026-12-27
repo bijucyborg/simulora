@@ -24,26 +24,14 @@ Chat-first, open-source planning (OR-Tools) and simulation (SimPy). Apache-2.0.
 
 ## Service (`backend/app/`)
 
-- `compose.yaml`: postgres, migrate (one-shot), api, worker, connectors. `compose.demo.yaml` adds the example systems.
 - No sign-in yet; the API port is bound to 127.0.0.1. Keep it so until login exists.
 - A run and its queue entry are written in one transaction (`jobs.submit`). Schema changes need an Alembic migration;
   a test compares the models with the migrations.
 
 - `scenarios.py` changes, plans and compares scenarios for both the assistant and the interface. Keep them on one path.
 
-## Interface (`web/`)
-
-- React, TypeScript and Vite. `PRODUCT.md` says who it is for. The Dockerfile builds it and the API serves it.
-- Develop: `npm run dev` (port 5173, uses the running stack). Check: `npm test`, `npm run build`, and `npm run e2e`
-  against the running stack. The browser tests need Chrome, and leave demo conversations behind in its database.
-- Editable fields come from each pack's `assumptions.py`; `units.ts` converts units. A test checks every path.
-- Figures must read the same in chat and on screen: `units.ts` rounds a half to the even number, as Python does.
-- An effect must not return the result of `scrollIntoView`: newer Chrome returns a promise there and React crashes.
-- Colours in `colours.ts` are in a validated order for colour-blind readers. Do not reorder or add to them.
-
 ## Assistant (`backend/agent/`)
 
-- `assistant.py` has the instructions and tools; `providers.py` builds the customer's model; `paths.py` edits scenarios.
 - `grounding.py` checks that every number in a reply occurs in a successful tool result or in the user's own words, and
   sends the reply back if not. Do not count other history as a source: corrections repeat the invented numbers.
 - Tools do the arithmetic. A new key figure belongs in the pack's `report.py`, formatted by `packs/figures.py`.
@@ -66,29 +54,3 @@ Chat-first, open-source planning (OR-Tools) and simulation (SimPy). Apache-2.0.
 - Purchased parts are taken when a kit is started. `shortages.py` gives the exact number missing.
 - The load plan does not know that the shift plan may finish fewer kits.
 - Tests use `tests/data/*.json`, recorded from the example. `web/e2e/systems.spec.ts` needs the example running.
-
-## Shift planning noise (top open issue)
-
-- The search stops at its time limit. In the container (2 CPUs), planning one scenario twice gave costs within about 3%
-  but on-time chances up to about 40 percentage points apart. A what-if can therefore look better or worse by luck.
-- Fix to try: build several rosters of similar cost, simulate each, keep the best, and report it with a new seed.
-- The simulation follows who is on shift, not the planned order of work, so moving work earlier changes nothing.
-  The third solve stage therefore brings people in earlier (5% to 25% on time at 10% spare time).
-- Measure in the container, not on a faster machine, and repeat each case. Then update `COMPARISON_NOTE` in `report.py`.
-
-## Load planning limits
-
-- The three stages (cartons, containers, departures) are optimised one after another, not together, and destinations
-  are planned one at a time, most urgent first. A plan is good but not proven cheapest.
-- A pallet layer holds one carton type. Pallets are stacked two high at most.
-- Too many carton types to list every pallet stack: falls back to placing one layer at a time.
-
-## Connector findings (`connectors/spike/read-odoo.mjs`)
-
-- Prismatic's `dist/index.js` exposes plain `perform(context, params)` functions and needs no Prismatic platform.
-  Its `connections` metadata has the labels and help text for building sign-in forms.
-- `pagination: {}` must always be passed.
-- `listRecords` returns every column (130 or so in Odoo). To choose columns, call `search_read` with the method fixed by
-  our service: `rawRequest` for username/password, `rawHttpRequest` for API keys.
-- API keys need Odoo 19 or later. Older versions use username/password over XML-RPC.
-- Tested against real Odoo 18.0 and 19.0. No other connector has been run yet.
