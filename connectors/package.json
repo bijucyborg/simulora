@@ -1,0 +1,14 @@
+{
+  "name": "@or-simul/connectors",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@prismatic-io/components-odoo": "0.3.1",
+    "@prismatic-io/spectral": "10.40.0"
+  }
+}

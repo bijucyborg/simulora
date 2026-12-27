@@ -1,0 +1,44 @@
+[project]
+name = "or-simul"
+version = "0.1.0"
+description = "Chat-first planning and simulation"
+license = "Apache-2.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "alembic", "asyncpg", "cryptography", "dlt",
+  # No Intel macOS wheels from 49 on; affects local development only.
+  "cryptography<49; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+  "fastapi", "httpx", "openpyxl", "ortools>=9.15",
+  "pgqueuer", "pydantic-ai-slim[anthropic,bedrock,google,openai]", "pydantic-settings",
+  "simpy>=4.1", "sqlalchemy[asyncio]>=2", "uvicorn",
+]
+
+[dependency-groups]
+dev = ["pytest", "pytest-asyncio", "pytest-xdist", "ruff"]
+
+[tool.uv]
+package = false
+no-build = true  # Prebuilt wheels only: fail fast instead of compiling.
+environments = [
+  "sys_platform == 'linux' and platform_machine == 'x86_64'",
+  "sys_platform == 'linux' and platform_machine == 'aarch64'",
+  "sys_platform == 'darwin' and platform_machine == 'x86_64'",
+  "sys_platform == 'darwin' and platform_machine == 'arm64'",
+]
+required-environments = [
+  "sys_platform == 'linux' and platform_machine == 'x86_64'",
+  "sys_platform == 'linux' and platform_machine == 'aarch64'",
+  "sys_platform == 'darwin' and platform_machine == 'x86_64'",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["../tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+ignore = ["C408"]

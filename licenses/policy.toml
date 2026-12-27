@@ -1,0 +1,21 @@
+# Licence policy, enforced by scripts/check_licenses.py. Unknown licences fail.
+
+# Connector packages themselves must carry exactly this licence.
+connector_license = "Apache-2.0"
+connector_packages = ["@prismatic-io/components-*", "dlt"]
+
+# SPDX ids accepted for every other runtime dependency.
+allowed = [
+  "Apache-2.0", "MIT", "MIT-0", "BSD-2-Clause", "BSD-3-Clause", "0BSD", "ISC",
+  "PSF-2.0", "Python-2.0", "Unlicense", "CC0-1.0", "BlueOak-1.0.0", "UPL-1.0", "Zlib", "HPND",
+]
+
+# Named exceptions: used unmodified, with the reason recorded.
+[exceptions]
+certifi = { license = "MPL-2.0", reason = "CA certificate bundle, used unmodified" }
+meteorjson = { license = "MPL-2.0", reason = "Required by dlt, used unmodified" }
+regex = { license = "CNRI-Python", reason = "Permissive historic Python licence, OSI approved" }
+
+# Packages whose metadata lacks a usable licence, checked by a person.
+[reviewed]
+valid-url = { license = "MIT", reason = "LICENSE file in 1.0.9 is the MIT text; package.json omits it" }
