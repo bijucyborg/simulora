@@ -5,7 +5,7 @@ description = "Chat-first planning and simulation"
 license = "Apache-2.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-  "alembic", "asyncpg", "cryptography", "dlt",
+  "alembic", "asyncpg", "azure-identity", "cryptography", "dlt",
   # No Intel macOS wheels from 49 on; affects local development only.
   "cryptography<49; sys_platform == 'darwin' and platform_machine == 'x86_64'",
   "fastapi", "httpx", "openpyxl", "ortools>=9.15",

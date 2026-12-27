@@ -5,8 +5,10 @@ stations in one shift, but never reach a station in an earlier shift than the on
 before it. A kit used inside another must be finished on an earlier day. Queues
 within a shift are not modelled here; simulate.py tests them.
 
-Solved in two stages: first complete as many units as possible, then find the
-cheapest and fairest roster that still completes that many.
+Solved in three stages: complete as many units as possible, find the cheapest and
+fairest roster that still completes that many, then use what freedom is left (up to
+1% of the cost) to have people in as early as possible. Without the last stage, equally
+cheap plans differ widely in how well they survive delays.
 """
 from __future__ import annotations
 
@@ -21,6 +23,7 @@ from ortools.sat.python import cp_model
 from .schema import Advice, Assignment, OrderResult, Plan, Production, Scenario
 from .validate import validate
 
+EARLY_BUDGET = 0.01  # Extra cost allowed, as a share, for having people in earlier.
 SECONDS = 60  # Durations are modelled in whole seconds.
 
 RELAXATIONS = {
@@ -123,6 +126,10 @@ class _Model:
                     m.add(sum(y[k.id, after.station_id, d, sh] for d, sh in slots[:i + 1])
                           <= sum(y[k.id, before.station_id, d, sh] for d, sh in slots[:i + 1]))
 
+        # Staffed shifts, weighted by how late they are. Weighting the work instead does not help: on the
+        # day, people simply start whatever is waiting, so only who is there makes a difference.
+        position = {slot: i for i, slot in enumerate(slots)}
+        self.lateness = sum(position[d, sh] * v for (_, d, sh, _), v in x.items())
         self.done = {o.id: m.new_int_var(0, o.quantity, f"done_{o.id}") for o in s.orders}
 
         def shipped(kit, day):
@@ -182,24 +189,45 @@ def solve(s: Scenario, time_limit: float = 30, workers: int = 4, advise: bool = 
 
     model = _Model(s)
     model.m.minimize(model.unmet)
-    first = _solver(time_limit * 0.4, workers)
+    first = _solver(time_limit * 0.3, workers)
     status1 = first.solve(model.m)
     if status1 not in FOUND:
         return Plan(status="no_solution", solve_seconds=time.monotonic() - began)
-    unmet = round(first.objective_value)
 
     everything = [*model.x.values(), *model.y.values(), *model.done.values()]
-    for var in everything:
-        model.m.add_hint(var, first.value(var))
-    model.m.add(model.unmet <= unmet)
-    model.m.minimize(model.cost60 + model.spread60)
-    second = _solver(time_limit * 0.6, workers)
+
+    def start_from(solver: cp_model.CpSolver) -> None:
+        model.m.clear_hints()
+        for var in everything:
+            model.m.add_hint(var, solver.value(var))
+
+    start_from(first)
+    model.m.add(model.unmet <= round(first.objective_value))
+    cost = model.cost60 + model.spread60
+    model.m.minimize(cost)
+    second = _solver(time_limit * 0.4, workers)
     second.parameters.relative_gap_limit = 0.005
     status2 = second.solve(model.m)
     best = second if status2 in FOUND else first
 
-    plan = Plan(
-        status="optimal" if status1 == status2 == cp_model.OPTIMAL else "feasible",
+    start_from(best)
+    model.m.add(cost <= math.floor(best.value(cost) * (1 + EARLY_BUDGET)))
+    model.m.minimize(model.lateness)
+    third = _solver(time_limit * 0.3, workers)
+    third.parameters.relative_gap_limit = 0.01
+    if third.solve(model.m) in FOUND:
+        best = third
+
+    plan = _read(s, model, best, optimal=status1 == status2 == cp_model.OPTIMAL)
+    if advise and plan.unmet_units:
+        plan.advice = _advise(s, plan.unmet_units, workers)
+    plan.solve_seconds = round(time.monotonic() - began, 2)
+    return plan
+
+
+def _read(s: Scenario, model: _Model, best: cp_model.CpSolver, optimal: bool) -> Plan:
+    return Plan(
+        status="optimal" if optimal else "feasible",
         assignments=[Assignment(worker_id=w, day=d, shift_id=sh, station_id=st)
                      for (w, d, sh, st), v in model.x.items() if best.value(v)],
         production=[Production(kit_id=k, station_id=st, day=d, shift_id=sh, units=best.value(v))
@@ -209,10 +237,6 @@ def solve(s: Scenario, time_limit: float = 30, workers: int = 4, advise: bool = 
         labour_cost_cents=round(best.value(model.cost60) / 60),
         unmet_units=best.value(model.unmet),
     )
-    if advise and plan.unmet_units:
-        plan.advice = _advise(s, plan.unmet_units, workers)
-    plan.solve_seconds = round(time.monotonic() - began, 2)
-    return plan
 
 
 def _advise(s: Scenario, unmet: int, workers: int) -> list[Advice]:

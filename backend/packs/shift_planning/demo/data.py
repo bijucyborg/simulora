@@ -53,5 +53,5 @@ def scenario() -> Scenario:
                 Order(id="ORD-103", kit_id="play", quantity=220, due_day=3),
                 Order(id="ORD-104", kit_id="family", quantity=150, due_day=4),
                 Order(id="ORD-105", kit_id="school", quantity=250, due_day=4)],
-        rules=Rules(slack_percent=10),
+        rules=Rules(slack_percent=25),
     )

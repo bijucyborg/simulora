@@ -75,6 +75,7 @@ class Rules(Model):
 class Scenario(Model):
     name: str = "Shift plan"
     start_date: date
+    currency: str = Field(default="EUR", pattern="^[A-Z]{3}$", description="ISO code; amounts are in its cents")
     days: int = Field(gt=0, le=28)
     shifts: list[Shift] = Field(min_length=1)
     stations: list[Station] = Field(min_length=1)

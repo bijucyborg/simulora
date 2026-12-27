@@ -32,9 +32,10 @@ async def run_plan(sessions, run_id: uuid.UUID) -> None:
         if run is None or run.status in ("succeeded", "failed"):  # a repeated delivery
             return
         run.status = "running"
-        pack, scenario = run.pack, run.scenario
+        base = await session.get(Run, run.base_run_id) if run.base_run_id else None
+        args = (run.pack, run.scenario, run.simulation, base.result["plan"] if base else None)
     try:
-        values = {"status": "succeeded", "result": await asyncio.to_thread(execute, pack, scenario)}
+        values = {"status": "succeeded", "result": await asyncio.to_thread(execute, *args)}
     except Exception:
         log.exception("Run %s failed", run_id)
         values = {"status": "failed", "error": FAILED}

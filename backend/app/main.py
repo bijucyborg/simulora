@@ -10,6 +10,7 @@ from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import text
 
+from .chat import router
 from .config import Settings
 from .db import make_engine, make_sessions
 from .jobs import submit
@@ -35,15 +36,18 @@ class RunView(BaseModel):
     model_config = {"from_attributes": True}
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, model=None) -> FastAPI:
+    """`model` replaces the configured AI model in tests."""
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        engine = make_engine(settings or Settings())
+        app.state.settings, app.state.model = settings or Settings(), model
+        engine = make_engine(app.state.settings)
         app.state.engine, app.state.sessions = engine, make_sessions(engine)
         yield
         await engine.dispose()
 
     app = FastAPI(title="or-simul", lifespan=lifespan)
+    app.include_router(router)
     head = ScriptDirectory.from_config(alembic_config()).get_current_head()
 
     @app.get("/health/live")

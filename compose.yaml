@@ -29,6 +29,13 @@ services:
   api:
     <<: *app
     restart: unless-stopped
+    environment:  # only this service talks to AI models
+      DB_HOST: postgres
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      SECRET_KEY: ${SECRET_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     ports:
       - "127.0.0.1:${OR_SIMUL_PORT:-8080}:8000"  # this machine only: there is no sign-in yet
     depends_on:

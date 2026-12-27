@@ -87,6 +87,7 @@ class Rules(Model):
 class Scenario(Model):
     name: str = "Load plan"
     start_date: date
+    currency: str = Field(default="EUR", pattern="^[A-Z]{3}$", description="ISO code; amounts are in its cents")
     cartons: list[CartonType] = Field(min_length=1)
     orders: list[Order] = Field(min_length=1)
     pallet: PalletType = Field(default_factory=PalletType)

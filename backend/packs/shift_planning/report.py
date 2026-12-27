@@ -1,0 +1,37 @@
+from __future__ import annotations
+
+from ..figures import Figure
+from .schema import Plan, Scenario
+from .simulate import Reliability
+
+STATUS = {"optimal": "Best possible plan", "feasible": "Good plan, not proven to be the cheapest",
+          "no_solution": "No plan is possible"}
+
+# Measured on the demo by planning the same scenario repeatedly.
+COMPARISON_NOTE = ("The planner stops at a good plan, so the same scenario planned twice can differ by about 3% in "
+                   "cost and 40 percentage points in on-time chances. Do not present smaller differences as an effect "
+                   "of the change; say that the plans are too close to tell apart on that point.")
+
+
+def figures(s: Scenario, plan: Plan, reliability: Reliability | None) -> list[Figure]:
+    minutes = {x.id: x.work_minutes for x in s.shifts}
+    stations = {x.id: x.name for x in s.stations}
+    out = [
+        Figure(label="Result", value=STATUS[plan.status], unit="text"),
+        Figure(label="Labour cost", value=plan.labour_cost_cents, unit="money", currency=s.currency),
+        Figure(label="People working", value=len({a.worker_id for a in plan.assignments})),
+        Figure(label="Hours planned", value=sum(minutes[a.shift_id] for a in plan.assignments) / 60, unit="hours"),
+        Figure(label="Kits ordered", value=sum(o.quantity for o in s.orders)),
+        Figure(label="Kits not finished in time", value=plan.unmet_units),
+    ]
+    out += [Figure(label=f"Order {o.order_id} not finished in time", value=o.ordered - o.completed)
+            for o in plan.orders if o.completed < o.ordered]
+    out += [Figure(label="What would help", value=a.message, unit="text") for a in plan.advice]
+    if reliability:
+        out.append(Figure(label="Chance that every order is on time", value=reliability.all_on_time, unit="percent"))
+        out += [Figure(label=f"Chance that order {k} is on time", value=v, unit="percent")
+                for k, v in reliability.order_on_time.items()]
+        if reliability.bottleneck:
+            out.append(Figure(label="Busiest station",
+                              value=stations.get(reliability.bottleneck, reliability.bottleneck), unit="text"))
+    return out

@@ -13,6 +13,12 @@ class Settings(BaseSettings):
     db_password: SecretStr = SecretStr("")
     db_name: str = "orsimul"
 
+    # Encrypts stored model keys. Without it, keys can only come from the environment.
+    secret_key: SecretStr = SecretStr("")
+    gemini_api_key: SecretStr = SecretStr("")
+    anthropic_api_key: SecretStr = SecretStr("")
+    openai_api_key: SecretStr = SecretStr("")
+
     def url(self, driver: str = "postgresql+asyncpg") -> URL:
         return URL.create(driver, username=self.db_user, password=self.db_password.get_secret_value() or None,
                           host=self.db_host, port=self.db_port, database=self.db_name)
