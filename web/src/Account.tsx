@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { get, remove, send } from "./api";
-import { company, Form, NewPassword, NewWorkspace } from "./Gate";
+import { company, Form, NewPassword } from "./Gate";
 import { may, ROLES, useMe } from "./me";
 
 interface Sso { settings: { issuer: string; client_id: string; label: string } | null; has_secret: boolean; return_address: string }
@@ -41,11 +41,11 @@ export function Account() {
   return (
     <section className="settings">
       <h1>{me.person.name}</h1>
-      <p>{me.person.email ?? "Company account"}{me.person.owner && ". You own this installation"}. In {me.workspace.name} you are {ROLES[me.workspace.role][0]}: {may(me.workspace.role)}.</p>
+      <p>{me.person.email ?? "Company account"}{me.person.owner && ". You own this installation"}. {me.workspace.personal ? "This is your personal workspace. Nobody else can open it." : `In ${me.workspace.name} you are ${ROLES[me.workspace.role][0]}: ${may(me.workspace.role)}.`}</p>
       {problem && <p className="alert" role="alert">{problem}</p>}
       <div className="actions spaced">
         <button onClick={() => send("/api/sign-out").then(async () => { location.hash = "/"; await me.reload(); })}>Sign out</button>
-        <button onClick={leave}>Leave {me.workspace.name}</button>
+        {!me.workspace.personal && <button onClick={leave}>Leave {me.workspace.name}</button>}
         {me.sso && !me.person.has_sso && <button onClick={() => company("connect").catch((e: Error) => setProblem(e.message))}>Connect {me.sso}</button>}
       </div>
       {me.person.has_password && (
@@ -55,11 +55,7 @@ export function Account() {
             <NewPassword label="New password" name="new" /></Form>
           {said && <p className="good" role="status">{said}</p>}</details>
       )}
-      {me.person.owner && <>
-        <details><summary>New workspace</summary>
-          <p className="quiet">For another site, team or customer. Plans, chats, connections and the AI model are kept apart.</p>
-          <NewWorkspace onMade={async (id) => { await me.reload(); location.hash = `/w/${id}/`; }} /></details>
-        <CompanySignIn /></>}
+      {me.person.owner && <CompanySignIn />}
     </section>
   );
 }

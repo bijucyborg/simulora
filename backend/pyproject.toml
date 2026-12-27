@@ -17,7 +17,13 @@ dependencies = [
   "openpyxl",
   "ortools>=9.15",
   "pgqueuer",
-  "pydantic-ai-slim[anthropic,bedrock,google,openai]",
+  # The Python edition is a beta: minor versions may change its interface.
+  "genkit>=0.15,<0.16",
+  "genkit-amazon-bedrock>=0.15,<0.16",
+  "genkit-anthropic[google-cloud]>=0.15,<0.16",
+  "genkit-google-genai>=0.15,<0.16",
+  "genkit-middleware>=0.15,<0.16",
+  "genkit-openai>=0.15,<0.16",
   "pydantic-settings",
   "simpy>=4.1",
   "sqlalchemy[asyncio]>=2",
@@ -28,7 +34,8 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest", "pytest-asyncio", "pytest-xdist", "ruff"]
+# pydantic-ai: only for the trial in agent/guide.py, until that moves to Genkit as well.
+dev = ["pydantic-ai-slim[google]", "pytest", "pytest-asyncio", "pytest-xdist", "ruff"]
 
 [tool.uv]
 package = false
@@ -47,7 +54,7 @@ required-environments = [
 
 [tool.pytest.ini_options]
 testpaths = ["../tests"]
-pythonpath = ["."]
+pythonpath = [".", "../tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 

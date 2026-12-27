@@ -58,7 +58,7 @@ export function Members() {
                 if (m.id === me.person.id) await me.reload();
               })}>{Object.entries(ROLES).map(([k, [name]]) => <option key={k} value={k}>{name}</option>)}</select>
               {m.id !== me.person.id && <>
-                {m.email && <button onClick={() => act(async () => {
+                {m.email && me.person.owner && <button onClick={() => act(async () => {
                   const made = await send<{ token: string }>(`~/members/${m.id}/new-password`);
                   setLink({ token: made.token, about: `Send this to ${m.name} only. With it, they choose a new password. It works once, for one day.` });
                 })}>New password<span className="hidden"> for {m.name}</span></button>}

@@ -21,6 +21,7 @@ from itertools import pairwise
 
 from ortools.sat.python import cp_model
 
+from ..method import run_solver
 from .schema import Advice, Assignment, OrderResult, Plan, Production, Scenario
 from .validate import validate
 
@@ -199,7 +200,7 @@ def solve(s: Scenario, time_limit: float = 30, workers: int = 4, advise: bool = 
     model = _Model(s)
     model.m.minimize(model.unmet)
     first = _solver(time_limit * 0.3, workers)
-    status1 = first.solve(model.m)
+    status1 = run_solver(first, model.m, "Finish as much as possible in time")
     if status1 not in FOUND:
         return Plan(status="no_solution", solve_seconds=time.monotonic() - began)
 
@@ -216,7 +217,7 @@ def solve(s: Scenario, time_limit: float = 30, workers: int = 4, advise: bool = 
     model.m.minimize(cost)
     second = _solver(time_limit * 0.4, workers)
     second.parameters.relative_gap_limit = 0.005
-    status2 = second.solve(model.m)
+    status2 = run_solver(second, model.m, "Then the lowest labour cost, shared fairly")
     best = second if status2 in FOUND else first
 
     start_from(best)
@@ -224,7 +225,7 @@ def solve(s: Scenario, time_limit: float = 30, workers: int = 4, advise: bool = 
     model.m.minimize(model.lateness)
     third = _solver(time_limit * 0.3, workers)
     third.parameters.relative_gap_limit = 0.01
-    if third.solve(model.m) in FOUND:
+    if run_solver(third, model.m, "Then people in as early as possible, for at most 1% more cost") in FOUND:
         best = third
 
     plan = _read(s, model, best, optimal=status1 == status2 == cp_model.OPTIMAL)
@@ -257,7 +258,7 @@ def _advise(s: Scenario, unmet: int, workers: int) -> list[Advice]:
         model = _Model(s, relax=rule)
         model.m.minimize(model.unmet)
         solver = _solver(3, workers)
-        if solver.solve(model.m) in FOUND and (extra := unmet - round(solver.objective_value)) > 0:
+        if run_solver(solver, model.m, "Which rule stands in the way of finishing more") in FOUND and (extra := unmet - round(solver.objective_value)) > 0:
             advice.append(Advice(rule=rule, extra_units=extra,
                                  message=f"{text} would complete at least {extra} more units."))
     return sorted(advice, key=lambda a: -a.extra_units)

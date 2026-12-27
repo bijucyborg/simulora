@@ -12,7 +12,7 @@ from small import SMALL
 from agent.paths import Change, apply
 from app import export, main
 from app import packs as registry
-from app.packs import PACKS, execute
+from app.packs import PACKS, check_again, execute
 
 needs_db = pytest.mark.skipif(not os.environ.get("TEST_DB_PORT"), reason="no TEST_DB_PORT: needs PostgreSQL")
 
@@ -55,7 +55,7 @@ def test_demo_change_compare_and_export(client):
     file = client.get(f"~/runs/{first['run']['id']}/export.xlsx")
     assert file.headers["content-disposition"] == 'attachment; filename="Small.xlsx"'
     assert load_workbook(io.BytesIO(file.content)).sheetnames == [
-        "Summary", "Departures", "Loading order", "Pallet contents"]
+        "Summary", "Departures", "Loading order", "Pallet contents", "How it was made"]
 
 
 @needs_db
@@ -85,6 +85,26 @@ def test_every_assumption_can_be_changed(name):
     assert changed == data and len(done) == len(changes)
 
 
+@pytest.mark.parametrize("name", list(PACKS))
+def test_the_record_shows_how_a_plan_was_made(name, monkeypatch):
+    """Real numbers from the solver, the checker and the simulation, and a second look that notices tampering."""
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    scenario = PACKS[name].demo().model_dump(mode="json")
+    result = execute(name, scenario)
+    method = result["method"]
+    assert [t["name"] for t in method["tools"]] == ["OR-Tools", "SimPy"] and not method["ai_key_here"]
+    assert len(method["solves"]) == 3 and all(x["choices"] > 10 and x["limits"] > 1 and x["gap"] is not None for x in method["solves"])
+    assert all(r["cases"] > 0 for r in method["rules"]) and method["simulation"]["runs"] == 200
+    again = check_again(name, scenario, None, result)
+    assert again["broken"] == 0 and again["same"] and again["rules"] == method["rules"]
+    plan = result["plan"]
+    cost = "labour_cost_cents" if name == "shift_planning" else "freight_cost_cents"
+    plan[cost] -= 500
+    assert check_again(name, scenario, None, result)["broken"] == 1
+    result["reliability"]["all_on_time"] += 0.1
+    assert not check_again(name, scenario, None, result)["same"]
+
+
 def test_shift_export_has_no_formulas():
     scenario = PACKS["shift_planning"].demo()
     scenario.workers[0].name = "=1+1"
@@ -92,7 +112,7 @@ def test_shift_export_has_no_formulas():
     scenario["rules"]["slack_percent"] = 0
     result = execute("shift_planning", scenario)
     book = load_workbook(io.BytesIO(export.workbook("shift_planning", scenario, result)))
-    assert book.sheetnames == ["Summary", "Roster", "Work", "Orders"]
+    assert book.sheetnames == ["Summary", "Roster", "Work", "Orders", "How it was made"]
     assert book["Roster"].max_row == len(result["plan"]["assignments"]) + 1
     assert all(cell.data_type != "f" for sheet in book for row in sheet.iter_rows() for cell in row)
 

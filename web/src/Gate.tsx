@@ -82,7 +82,7 @@ function SignIn({ session, reason, onIn }: { session: Session; reason?: string; 
 function Setup({ onIn }: { onIn: () => Promise<void> }) {
   return (
     <Page title="Create the first account">
-      <p>You will own this installation. You can invite others afterwards. Plans that were made before stay, in “My workspace”.</p>
+      <p>You will own this installation. You can invite others afterwards. You get a workspace of your own and one for your team.</p>
       <Form action="Create account" onSend={(d) => send("/api/setup", d).then(onIn)}>
         <label>Setup code<input name="code" required spellCheck={false} autoComplete="off" />
           <small>It is in the log of the service: <code>docker compose logs api</code></small></label>
@@ -141,6 +141,8 @@ export function NewWorkspace({ onMade }: { onMade: (id: string) => Promise<void>
 }
 
 const LAST = "last-workspace";
+/** Where people start: with their team, otherwise in their own workspace. */
+const home = (s: Session | null) => s?.workspaces.find((w) => !w.personal) ?? s?.workspaces[0];
 const parts = () => location.hash.split("/").slice(1);
 
 export function Gate() {
@@ -165,7 +167,7 @@ export function Gate() {
 
   const wanted = at[0] === "w" ? at[1] : undefined;
   const last = localStorage.getItem(LAST);
-  const workspace = session?.workspaces.find((w) => w.id === (wanted ?? last)) ?? (wanted ? undefined : session?.workspaces[0]);
+  const workspace = session?.workspaces.find((w) => w.id === (wanted ?? last)) ?? (wanted ? undefined : home(session));
   const special = at[0] === "link" || at[0] === "sso";
   useEffect(() => { // Addresses without a workspace lead to the one used last.
     if (!workspace || special) return;
@@ -187,8 +189,7 @@ export function Gate() {
   if (!me) return (
     <Page title={wanted ? "You cannot open this workspace" : "No workspace yet"}>
       <p>{wanted ? "It does not exist, or you are not a member. Ask one of its admins for an invitation." : "Ask an admin for an invitation link."}</p>
-      {session.workspaces.length > 0 && <p><a href={`#/w/${session.workspaces[0].id}/`}>Go to {session.workspaces[0].name}</a></p>}
-      {session.person.owner && <><h2>Create a workspace</h2><NewWorkspace onMade={go} /></>}
+      {session.workspaces.length > 0 && <p><a href={`#/w/${home(session)!.id}/`}>Go to {home(session)!.name}</a></p>}
       <button onClick={() => send("/api/sign-out").then(() => go())}>Sign out</button>
     </Page>
   );

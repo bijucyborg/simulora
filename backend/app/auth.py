@@ -20,7 +20,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import AfterValidator, BaseModel, Field, SecretStr
 from sqlalchemy import delete, func, select, text
 
-from .access import COOKIE, ROLES, SignedIn, current_user, hashed, public
+from .access import COOKIE, ROLES, SignedIn, current_user, hashed, may_make_workspaces, public
 from .config import Settings
 from .db import make_engine, make_sessions
 from .models import FIRST, Activity, FailedSignIn, Link, Membership, SignIn, Tenant, User, Workspace
@@ -130,6 +130,16 @@ def set_cookie(request: Request, response: Response, name: str, value: str, last
                         secure=urlsplit(request.app.state.settings.public_url).scheme == "https")
 
 
+async def add_person(session, user: User) -> None:
+    """Every new account goes through here, because everybody gets a personal workspace."""
+    session.add(user)
+    await session.flush()
+    own = Workspace(id=uuid.uuid4(), tenant_id=user.tenant_id, name="Personal", personal_for=user.id)
+    session.add(own)
+    await session.flush()
+    session.add(Membership(workspace_id=own.id, user_id=user.id, role="admin"))
+
+
 async def join(session, link: Link, user: User) -> None:
     """Add someone to the workspace they were invited to. An invitation never lowers a role that is already there."""
     old = await session.get(Membership, (link.workspace_id, user.id))
@@ -162,11 +172,13 @@ async def who_am_i(request: Request) -> dict:
         out = {"person": None, "workspaces": [], "sso": sso["label"] if sso else None,
                "setup": user is None and await session.scalar(select(User.id).limit(1)) is None}
         if user:
-            rows = await session.execute(select(Workspace.id, Workspace.name, Membership.role).join(
+            rows = await session.execute(select(
+                Workspace.id, Workspace.name, Membership.role, Workspace.personal_for.is_not(None).label("personal")).join(
                 Membership, Membership.workspace_id == Workspace.id).where(Membership.user_id == user.id)
-                .order_by(Workspace.created_at, Workspace.name))
+                .order_by(Workspace.personal_for.is_(None), Workspace.created_at, Workspace.name))
             out |= {"person": {"id": user.id, "name": user.name, "email": user.email, "owner": user.owner,
-                               "has_password": user.password is not None, "has_sso": user.subject is not None},
+                               "has_password": user.password is not None, "has_sso": user.subject is not None,
+                               "may_make_workspaces": await may_make_workspaces(session, user)},
                     "workspaces": [{**r._mapping, "rights": sorted(ROLES[r.role])} for r in rows]}
     return out
 
@@ -184,9 +196,9 @@ async def first_start(body: FirstStart, request: Request, response: Response) ->
         except HTTPException:
             raise HTTPException(403, "This is not the setup code. It is in the log of the service.") from None
         user = User(id=uuid.uuid4(), tenant_id=FIRST, email=body.email, name=body.name, password=password, owner=True)
-        session.add(user)
-        await session.flush()
-        for workspace in await session.scalars(select(Workspace.id).where(Workspace.tenant_id == FIRST)):
+        await add_person(session, user)
+        for workspace in await session.scalars(select(Workspace.id).where(
+                Workspace.tenant_id == FIRST, Workspace.personal_for.is_(None))):
             session.add(Membership(workspace_id=workspace, user_id=user.id, role="admin"))
         await start_session(session, user.id, request, response)
     return {"ok": True}
@@ -260,8 +272,7 @@ async def use_link(body: UseLink, request: Request, response: Response) -> dict:
                 raise HTTPException(409, "There is already an account with this email. Sign in first, then open the invitation again.")
             tenant = (await session.get(Workspace, link.workspace_id)).tenant_id
             here = User(id=uuid.uuid4(), tenant_id=tenant, email=body.email, name=body.name, password=password)
-            session.add(here)
-            await session.flush()
+            await add_person(session, here)
             await start_session(session, here.id, request, response)
         await join(session, link, here)
         return {"workspace_id": link.workspace_id}

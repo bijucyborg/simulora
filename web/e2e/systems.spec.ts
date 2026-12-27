@@ -5,19 +5,22 @@ import { expect, type Page, test } from "@playwright/test";
 const FIRST = "00000000-0000-0000-0000-000000000001"; // the workspace the examples are connected to
 const shots = process.env.SHOTS;
 const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }); };
+// This test changes stock. It must never guess the port, or it changes the ERP of another installation.
+const ERP_PORT = process.env.DEMO_ERP_PORT;
 const PLANNED = { timeout: 120_000 };
 
 /** Someone in purchasing gets more building blocks into the ERP. */
 function stockBlocks(quantity: number) {
   execFileSync("python3", ["-c", `
 import xmlrpc.client as x
-m = x.ServerProxy("http://127.0.0.1:${process.env.DEMO_ERP_PORT ?? 8069}/xmlrpc/2/object")
+m = x.ServerProxy("http://127.0.0.1:${ERP_PORT}/xmlrpc/2/object")
 do = lambda *a: m.execute_kw("erp", 2, "admin", *a)
 [q] = do("stock.quant", "search", [[("product_id.default_code", "=", "BLOCKS"), ("location_id.usage", "=", "internal")]])
 do("stock.quant", "write", [[q], {"quantity": ${quantity}}])`]);
 }
 
 test.beforeEach(async ({ request }) => {
+  if (!ERP_PORT) throw new Error("Set DEMO_ERP_PORT to the port of the example ERP of the installation under test.");
   test.skip((await (await request.get(`/api/workspaces/${FIRST}/systems`)).json()).length < 3, "the example systems are not connected");
 });
 

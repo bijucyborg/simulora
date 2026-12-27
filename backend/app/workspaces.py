@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy import delete, func, or_, select
 
-from .access import IN_WORKSPACE, Admin, Owner, SignedIn
+from .access import IN_WORKSPACE, Admin, SignedIn, TeamAdmin
 from .auth import INVITED_FOR, RESET_FOR, Name, new_link
 from .models import Activity, Link, Membership, User, Workspace
 
@@ -24,8 +24,17 @@ class WithRole(BaseModel):
     role: Role
 
 
+async def _for_a_team(session, workspace_id: uuid.UUID) -> Workspace:
+    """Personal workspaces stay with one person: no members, no invitations, no leaving, renaming or deleting."""
+    found = await session.get(Workspace, workspace_id)
+    if found is not None and found.personal_for is not None:
+        raise HTTPException(409, "This is a personal workspace. Create a workspace for your team to work together.")
+    return found
+
+
 @router.post("/api/workspaces", status_code=201)
-async def create(body: Named, user: Owner, request: Request) -> dict:
+async def create(body: Named, user: TeamAdmin, request: Request) -> dict:
+    """A workspace for a team. Its maker is the first admin."""
     async with request.app.state.sessions.begin() as session:
         new = Workspace(id=uuid.uuid4(), tenant_id=user.tenant_id, name=body.name)
         session.add(new)
@@ -37,7 +46,7 @@ async def create(body: Named, user: Owner, request: Request) -> dict:
 @router.patch(IN_WORKSPACE)
 async def rename(body: Named, at: Admin) -> dict:
     async with at.sessions.begin() as session:
-        (await session.get(Workspace, at.workspace_id)).name = body.name
+        (await _for_a_team(session, at.workspace_id)).name = body.name
         at.note(session, f"renamed the workspace to {body.name}")
     return {"id": at.workspace_id, "name": body.name}
 
@@ -46,7 +55,7 @@ async def rename(body: Named, at: Admin) -> dict:
 async def remove(body: Named, at: Admin) -> None:
     """Deletes everything in it for good. Its name must be repeated, so that this cannot happen by accident."""
     async with at.sessions.begin() as session:
-        found = await session.get(Workspace, at.workspace_id)
+        found = await _for_a_team(session, at.workspace_id)
         if body.name != found.name:
             raise HTTPException(422, "Type the name of the workspace exactly as it is shown.")
         await session.execute(delete(Workspace).where(Workspace.id == at.workspace_id))
@@ -109,6 +118,7 @@ async def remove_member(user_id: uuid.UUID, at: Admin) -> None:
 async def invite(body: WithRole, at: Admin) -> dict:
     """The token is shown once. Whoever has it can join, so it must be sent to one person only."""
     async with at.sessions.begin() as session:
+        await _for_a_team(session, at.workspace_id)
         link, token = new_link("invite", INVITED_FOR, workspace_id=at.workspace_id, created_by=at.user.id, data={"role": body.role})
         session.add(link)
         at.note(session, f"created an invitation for a {body.role}")
@@ -124,17 +134,14 @@ async def withdraw(link_id: uuid.UUID, at: Admin) -> None:
 
 @router.post(f"{IN_WORKSPACE}/members/{{user_id}}/new-password", status_code=201)
 async def new_password(user_id: uuid.UUID, at: Admin) -> dict:
-    """A link for a new password. It opens the whole account, so an admin gets it only for people whose workspaces are all
-    their own to manage, and never for an owner. The owner of the organisation can do it for everybody else."""
+    """A link for a new password. It opens the whole account, with the personal workspace in it, so only the owner of the
+    organisation gets one for somebody else, and never for another owner."""
     async with at.sessions.begin() as session:
         person = await session.get(User, user_id)
-        roles = {m.workspace_id for m in await session.scalars(select(Membership).where(Membership.user_id == user_id))}
-        if person is None or at.workspace_id not in roles:
+        if person is None or await session.get(Membership, (at.workspace_id, user_id)) is None:
             raise HTTPException(404, "This person is not a member.")
-        mine = set(await session.scalars(select(Membership.workspace_id).where(
-            Membership.user_id == at.user.id, Membership.role == "admin")))
-        if person.id != at.user.id and (person.owner or not (at.user.owner or roles <= mine)):
-            raise HTTPException(403, "This person also belongs to workspaces you do not manage. Ask the owner of the organisation.")
+        if person.id != at.user.id and (person.owner or not at.user.owner):
+            raise HTTPException(403, "Only the owner of the organisation can do this, because it also opens their personal workspace.")
         if person.password is None:
             raise HTTPException(409, "This person signs in with a company account and has no password here.")
         link, token = new_link("reset", RESET_FOR, user_id=user_id, created_by=at.user.id)
@@ -146,6 +153,8 @@ async def new_password(user_id: uuid.UUID, at: Admin) -> dict:
 @router.post(f"{IN_WORKSPACE}/leave", status_code=204)
 async def leave(workspace_id: uuid.UUID, user: SignedIn, request: Request) -> None:
     async with request.app.state.sessions.begin() as session:
+        if await session.get(Membership, (workspace_id, user.id)):
+            await _for_a_team(session, workspace_id)
         rows = {m.user_id: m for m in await session.scalars(
             select(Membership).where(Membership.workspace_id == workspace_id).with_for_update())}
         if user.id not in rows:

@@ -113,3 +113,21 @@ def verify(s: Scenario, plan: Plan) -> list[str]:
     if abs(cost - plan.labour_cost_cents) > 1:
         errors.append(f"labour cost should be {float(cost):.0f}, not {plan.labour_cost_cents}")
     return errors
+
+
+def checked(s: Scenario, plan: Plan) -> list[tuple[str, int]]:
+    """What verify looks at, in plain words, with how many cases of each this plan has."""
+    people, shifts = len({a.worker_id for a in plan.assignments}), len(plan.assignments)
+    out = [
+        ("Everyone is trained for the station they work at", shifts),
+        ("Nobody works on a day off", shifts),
+        ("One shift a day at most, with enough rest in between", people),
+        ("Nobody exceeds their weekly hours or days", people),
+        ("No station has more people than places", shifts),
+        ("No shift is given more work than its people can do", len(s.stations) * s.days * len(s.shifts)),
+        ("Work passes through the stations in the right order", len(s.kits)),
+        ("Every order is counted correctly, and nothing is used before it is there", len(s.orders)),
+    ]
+    if s.materials:
+        out.append(("No part is used before it has arrived", len(s.materials)))
+    return [*out, ("The labour cost adds up", shifts)]

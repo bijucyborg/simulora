@@ -26,7 +26,6 @@ from pydantic_ai import Agent
 from pydantic_ai.usage import UsageLimits
 
 from agent.guide import Ask, State, guide, heard
-from agent.providers import ModelChoice, make_model
 from connect.files import FileConnection
 from connect.package import PackageConnection
 from connect.rest import RestConnection
@@ -181,9 +180,17 @@ async def play(name: str, case: Case, model) -> dict:
     return {"case": name, "marks": marks, "turns": turn + 1, "seconds": round(time.monotonic() - began), "tokens": usage, "text": "\n".join(lines)}
 
 
+def _gemini(name: str, key: SecretStr):
+    """The trial still uses Pydantic AI; it moves to Genkit when it becomes part of the app."""
+    from pydantic_ai.models.google import GoogleModel
+    from pydantic_ai.providers.google import GoogleProvider
+
+    return GoogleModel(name, provider=GoogleProvider(api_key=key.get_secret_value()))
+
+
 async def main() -> None:
     env = dict(x.split("=", 1) for x in (ROOT / ".env").read_text().splitlines() if "=" in x and not x.startswith("#"))
-    model = make_model(ModelChoice(provider="google", model=os.environ.get("TRIAL_MODEL", "gemini-3.8-flash")),
+    model = _gemini(os.environ.get("TRIAL_MODEL", "gemini-3.8-flash"),
                        SecretStr(env["GEMINI_API_KEY"].strip().strip("'\"")))
     chosen = sys.argv[1:] or list(CASES)
     results = await asyncio.gather(*(play(n, CASES[n], model) for n in chosen), return_exceptions=True)

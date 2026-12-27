@@ -11,6 +11,8 @@ from openpyxl.utils import get_column_letter
 
 from packs.figures import Figure
 
+RESULTS = {"best": "Proven best", "close": "Proven close to the best", "good": "Good, not proven to be the best", "none": "No solution found"}
+
 
 def _sheet(book: Workbook, title: str, header: list[str], rows: list[list]) -> None:
     sheet = book.create_sheet(title)
@@ -78,6 +80,14 @@ def workbook(pack: str, scenario: dict, result: dict) -> bytes:
     _sheet(book, "Summary", ["Figure", "Value"], [["Scenario", scenario["name"]], *(
         [f.label, f.text] for f in map(Figure.model_validate, result["figures"]))])
     (_shift if pack == "shift_planning" else _load)(book, scenario, result["plan"])
+    if method := result.get("method"):  # plans made before this was recorded have none
+        _sheet(book, "How it was made", ["Step", "Detail", "Outcome"], [
+            *(["Tool", f"{t['name']} {t['version']} {t['role']}", f"{t['licence']} licence, {t['maker']}"] for t in method["tools"]),
+            *(["Planned with OR-Tools", x["goal"], f"{RESULTS[x['result']]}; {x['choices']:,} choices, {x['limits']:,} limits"]
+              for x in method["solves"]),
+            *(["Checked separately", r["rule"], f"No problem in {r['cases']:,} cases"] for r in method["rules"]),
+            *(["Simulated with SimPy", v, f"{method['simulation']['runs']:,} runs"]
+              for v in (method["simulation"] or {"varied": []})["varied"])])
     out = io.BytesIO()
     book.save(out)
     return out.getvalue()

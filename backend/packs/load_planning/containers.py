@@ -11,6 +11,7 @@ from collections import defaultdict
 
 from ortools.sat.python import cp_model
 
+from ..method import run_solver
 from .patterns import Rect, layer
 from .schema import Container, ContainerType, Pallet, Placement, Scenario, Service, Unshipped
 
@@ -85,7 +86,7 @@ def _place(s: Scenario, t: ContainerType, stacks: list[list[Pallet]], seconds: f
     m.minimize(sum(off))
     solver = _solver(seconds)
     solver.parameters.relative_gap_limit = 0.5  # any well-balanced layout will do
-    if solver.solve(m) not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+    if run_solver(solver, m, "Pallets evenly balanced on the floor of each container") not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         return None
     queue = {w: list(group) for w, group in alike.items()}
     chosen = sorted(((slots[k], queue[w].pop()) for (w, k), v in x.items() if solver.value(v)),
@@ -206,7 +207,7 @@ def build_containers(s: Scenario, pallets: list[Pallet], seconds: float = 10
                    + sum(price[x_id][boxes[c][0].id] * v for (c, x_id), v in serve.items())
                    + sum(used for _, used in boxes))
         solver = _solver(seconds)
-        status = solver.solve(m)
+        status = run_solver(solver, m, "Pallets into containers and onto departures, at the lowest price")
         if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
             unshipped += [Unshipped(pallet_id=p.id, reason="No plan found within the time limit.") for p in items]
             continue

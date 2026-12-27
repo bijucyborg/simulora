@@ -3,9 +3,24 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Composer } from "./Composer";
 import { useLink, useMe } from "./me";
-import type { Message, ModelState } from "./types";
+import type { How, Message, ModelState } from "./types";
 
 export interface Pending { text: string; steps: string[]; busy: boolean; began: number; problem?: string }
+
+/** What was really done for an answer. The service writes this down; the AI model cannot change it. */
+function HowIt({ how }: { how: How }) {
+  return (
+    <details className="how">
+      <summary>How I got this answer</summary>
+      {how.steps.length > 0
+        ? <ol>{how.steps.map((s, i) => <li key={i}><span>{s.did}{s.corrected && " (refused, then corrected)"}</span><small>{s.by}{s.seconds >= 1 && `, ${Math.round(s.seconds)} s`}</small></li>)}</ol>
+        : <p>No plan was made or read for this answer.</p>}
+      <p>{how.numbers_checked > 0 ? `I looked up ${how.numbers_checked === 1 ? "the number" : `all ${how.numbers_checked} numbers`} in this answer in the results and in what you wrote. ` : ""}
+        The AI model {how.model} chose the steps and wrote the text. It did not calculate the plan.</p>
+      <small>{how.model_calls} {how.model_calls === 1 ? "request" : "requests"} to the AI model{how.tokens > 0 && `, ${how.tokens.toLocaleString("en")} tokens`}</small>
+    </details>
+  );
+}
 
 function Elapsed({ since }: { since: number }) {
   const [now, setNow] = useState(Date.now);
@@ -20,7 +35,7 @@ export function Chat({ messages, pending, model, suggestions, onAsk, onStop }: {
   messages?: Message[]; pending?: Pending; model: ModelState | null; suggestions: string[];
   onAsk: (text: string) => void; onStop: () => void;
 }) {
-  const { can, person } = useMe();
+  const { can, person, workspace } = useMe();
   const link = useLink();
   const end = useRef<HTMLDivElement>(null);
   const asked = useRef<HTMLElement>(null);
@@ -51,6 +66,11 @@ export function Chat({ messages, pending, model, suggestions, onAsk, onStop }: {
             )}
             {!!m.unverified_numbers?.length &&
               <p className="alert">Check these numbers. They did not come from a plan: {m.unverified_numbers.join(", ")}</p>}
+            {!!m.choices?.length && i === messages.length - 1 && !pending && can("plan") && (
+              <div className="choices" role="group" aria-label="Answers">
+                {[...m.choices, "Not sure, you choose"].map((c) => <button key={c} onClick={() => onAsk(c)}>{c}</button>)}
+              </div>)}
+            {m.how && !m.choices?.length && <HowIt how={m.how} />}
           </article>
         ))}
         {pending && (
@@ -68,7 +88,7 @@ export function Chat({ messages, pending, model, suggestions, onAsk, onStop }: {
       {!can("plan") ? <p className="note">You can read this chat. To ask questions or change the plan, ask an admin for the role Planner.</p>
         : off ? <p className="note">To ask questions, {can("admin") ? <>first <a href={link("/settings")}>set up an AI model</a></> : "an admin must first set up an AI model"}.</p>
         : <Composer label="Your message" placeholder="What if two people are off sick?" busy={pending?.busy} onAsk={onAsk} onStop={onStop} />}
-      <p className="quiet shared">Everyone in this workspace can read this chat.</p>
+      <p className="quiet shared">{workspace.personal ? "Only you can read this chat." : "Everyone in this workspace can read this chat."}</p>
     </section>
   );
 }

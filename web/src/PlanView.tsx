@@ -4,6 +4,7 @@ import { Assumptions } from "./Assumptions";
 import { Compare } from "./Compare";
 import { LoadView } from "./LoadView";
 import { useMe } from "./me";
+import { Method } from "./Method";
 import { Roster } from "./Roster";
 import type { Figure, LoadResult, Scenario, ShiftResult } from "./types";
 import { figureText, madeAt } from "./units";
@@ -13,7 +14,7 @@ const MAIN = {
     "Chance that the kits in the plan are on time"],
   load_planning: ["Freight cost", "Pallets", "Containers", "Chance that every container is on time"],
 };
-type View = "plan" | "assumptions" | "compare";
+type View = "plan" | "assumptions" | "method" | "compare";
 
 function answer(scenario: Scenario, figures: Figure[]): { text: string; good: boolean } {
   const n = (label: string) => Number(figures.find((f) => f.label === label)?.value ?? 0);
@@ -78,6 +79,7 @@ export function PlanView({ scenarios, busy, reload }: { scenarios: Scenario[]; b
         <div className="tabs" role="group" aria-label="View">
           <button aria-pressed={view === "plan"} onClick={() => setView("plan")}>Plan</button>
           <button aria-pressed={view === "assumptions"} onClick={() => setView("assumptions")}>What it assumes</button>
+          <button aria-pressed={view === "method"} onClick={() => setView("method")}>How it was worked out</button>
           {scenarios.length > 1 && <button aria-pressed={view === "compare"} onClick={() => setView("compare")}>Compare</button>}
         </div>
       </header>
@@ -101,7 +103,7 @@ export function PlanView({ scenarios, busy, reload }: { scenarios: Scenario[]; b
           {run?.status === "failed" && <div className="empty"><p>{run.error}</p>{mayPlan && <button onClick={plan}>Try again</button>}</div>}
           {run && (run.status === "queued" || run.status === "running" || (ready && !result)) && (
             <div role="status">
-              <p><strong>{run.status === "queued" ? "Waiting to start" : "Making the plan"}</strong>. This takes about half a minute.</p>
+              <p><strong>{run.status === "queued" ? "Waiting to start" : "Making the plan"}</strong>. This takes about a minute.</p>
               <div className="skeleton tall" />
             </div>
           )}
@@ -130,6 +132,9 @@ export function PlanView({ scenarios, busy, reload }: { scenarios: Scenario[]; b
           setView("plan");
         }} />
       </div>
+      {view === "method" && <div className="body">{result && run
+        ? <Method key={run.id} run={run.id} method={result.method} />
+        : <p>There is no finished plan for this version yet.</p>}</div>}
       {view === "compare" && <div className="body"><Compare key={s.id} scenarios={scenarios} selected={s} /></div>}
     </section>
   );

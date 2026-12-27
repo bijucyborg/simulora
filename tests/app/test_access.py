@@ -18,7 +18,7 @@ ALLOWED = {  # written out by hand, so that a wrong declaration in the code is n
     "DELETE /invitations/{link_id}": "admin", "GET /activity": "admin", "PUT /model": "admin", "POST /model/test": "admin",
     "GET /model": "view", "GET /conversations": "view", "GET /conversations/{conversation_id}": "view",
     "GET /conversations/{conversation_id}/scenarios": "view", "GET /compare": "view", "GET /runs/{run_id}": "view",
-    "GET /runs/{run_id}/export.xlsx": "view", "GET /systems": "view", "GET /systems/kinds": "view",
+    "GET /runs/{run_id}/export.xlsx": "view", "POST /runs/{run_id}/check": "view", "GET /systems": "view", "GET /systems/kinds": "view",
     "POST /conversations": "plan", "POST /conversations/{conversation_id}/messages": "plan", "POST /demos": "plan",
     "POST /scenarios/{scenario_id}/changes": "plan", "POST /scenarios/{scenario_id}/runs": "plan", "POST /runs": "plan",
     "POST /systems/plan": "plan", "POST /scenarios/{scenario_id}/refresh": "plan",
@@ -66,7 +66,7 @@ def test_every_endpoint_with_every_role_and_a_stranger(client, settings):
             continue
         client.cookies.clear()
         assert client.request(method, url, json={}).status_code == 401, (method, path)
-        if right == "signed_in" or right == "owner":
+        if right in ("signed_in", "team_admin", "owner"):
             continue
         for who, token in people.items():
             status = client.become(token).request(method, url, json={}).status_code

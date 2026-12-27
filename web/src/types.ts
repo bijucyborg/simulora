@@ -39,7 +39,15 @@ export type Scenario = ScenarioBase & (
   { pack: "shift_planning"; data: ShiftData } | { pack: "load_planning"; data: LoadData });
 
 export interface Figure { label: string; value: number | string; unit: string; currency: string }
+export interface Method {
+  tools: { name: string; version: string; licence: string; maker: string; url: string; role: string }[];
+  ai_key_here: boolean;
+  solves: { goal: string; choices: number; limits: number; seconds: number; result: "best" | "close" | "good" | "none"; gap: number | null }[];
+  rules: { rule: string; cases: number }[];
+  simulation: { runs: number; varied: string[] } | null;
+}
 export interface ShiftResult {
+  method?: Method;
   plan: {
     status: string; unmet_units: number;
     orders: { order_id: string; ordered: number; completed: number }[];
@@ -56,11 +64,17 @@ export interface Pallet { id: string; boxes: Box[]; height_mm: number; weight_g:
 export interface Placement { pallet_id: string; x: number; y: number; z: number; length_mm: number; width_mm: number }
 export interface Container { id: string; type_id: string; service_id: string; placements: Placement[] }
 export interface LoadResult {
+  method?: Method;
   plan: { status: string; pallets: Pallet[]; containers: Container[]; unshipped: { pallet_id: string; reason: string }[] };
   reliability: { container_on_time: Record<string, number> } | null;
   figures: Figure[];
 }
-export interface Message { role: "user" | "assistant"; text: string; by?: string; unverified_numbers?: string[] }
+export interface Step { did: string; by: string; seconds: number; run_id: string | null; corrected: boolean }
+/** What the assistant did for one answer, written by the service and not by the AI model. */
+export interface How { steps: Step[]; numbers_checked: number; model: string; model_calls: number; tokens: number }
+export interface Message {
+  role: "user" | "assistant"; text: string; by?: string; unverified_numbers?: string[]; choices?: string[]; how?: How;
+}
 export interface Conversation { id: string; title: string; created_at: string }
 export interface Comparison {
   first: string; second: string; caution: string | null;

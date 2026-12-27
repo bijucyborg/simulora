@@ -1,4 +1,5 @@
 """Signing in: first start, passwords, invitations, members and company accounts."""
+import asyncio
 import base64
 import hashlib
 import json
@@ -15,9 +16,11 @@ from conftest import Signed, as_owner, new_workspace, person
 from joserfc import jwt
 from joserfc.jwk import RSAKey
 
-from app.access import COOKIE
+from app.access import COOKIE, hashed
+from app.auth import add_person
+from app.db import make_engine, make_sessions
 from app.main import create_app
-from app.models import FIRST
+from app.models import FIRST, User
 
 pytestmark = pytest.mark.skipif(not os.environ.get("TEST_DB_PORT"), reason="no TEST_DB_PORT: needs PostgreSQL")
 ANA = {"name": "Ana", "email": "Ana@Example.org ", "password": "correct horse battery"}
@@ -41,7 +44,7 @@ def test_first_start_and_passwords(settings, caplog):
         assert r.status_code == 201 and "HttpOnly" in r.headers["set-cookie"] and "SameSite=lax" in r.headers["set-cookie"]
         me = c.get("/api/session").json()
         assert me["person"]["owner"] and me["person"]["email"] == "ana@example.org"
-        assert [(w["name"], w["role"]) for w in me["workspaces"]] == [("My workspace", "admin")]
+        assert [(w["name"], w["role"]) for w in me["workspaces"]] == [("Personal", "admin"), ("Team workspace", "admin")]
         assert c.post("/api/setup", json=ANA | {"code": code}).status_code == 409
 
         old = c.cookies[COOKIE]
@@ -86,11 +89,12 @@ def test_invitations_work_once(client, settings):
     assert len(client.get("~/members").json()["invitations"]) == 1 and token not in client.get("~/members").text
     client.cookies.clear()
     assert client.post("/api/links/look", json={"token": token}).json() == {
-        "kind": "invite", "workspace": "My workspace", "role": "planner"}
+        "kind": "invite", "workspace": "Team workspace", "role": "planner"}
     new = {"token": token, "name": "Ben", "email": "ben@example.org", "password": "long enough password"}
     assert client.post("/api/links/use", json={"token": token}).status_code == 422  # and it is not used up by that
     assert client.post("/api/links/use", json=new).status_code == 200
-    assert client.get("/api/session").json()["workspaces"][0]["role"] == "planner"
+    assert [(w["name"], w["role"], w["personal"]) for w in client.get("/api/session").json()["workspaces"]] == [
+        ("Personal", "admin", True), ("Team workspace", "planner", False)]
     assert client.post("/api/links/use", json=new | {"email": "c@example.org"}).status_code == 404
     old = client.become(person(settings)[1]).post("~/invitations", json={"role": "admin"}).json()["token"]
     as_owner(settings, ("UPDATE links SET expires_at = now()",))
@@ -137,16 +141,44 @@ def test_new_password_links_cannot_be_used_to_climb(settings):
         as_owner(settings, ("UPDATE users SET password = 'x' WHERE id = ANY($1::uuid[])", [victim, chief]))
         c.become(admin)
         assert c.post(f"~/members/{chief}/new-password").status_code == 403
-        assert c.post(f"~/members/{victim}/new-password").status_code == 201
-        as_owner(settings, ("INSERT INTO memberships VALUES ($1, $2, 'viewer')", FIRST, victim))
-        assert c.post(f"~/members/{victim}/new-password").status_code == 403  # also belongs to a workspace of others
+        assert c.post(f"~/members/{victim}/new-password").status_code == 403  # it would open their personal workspace
         token = c.become(chief_token).post(f"~/members/{victim}/new-password").json()["token"]
         c.cookies.clear()
         assert c.post("/api/links/use", json={"token": token, "password": "a brand new password"}).status_code == 200
         assert c.get("/api/session").json()["person"]["id"] == str(victim)
 
 
-def test_only_the_owner_makes_workspaces(client, settings):
+def test_personal_workspaces_stay_personal(anyone, settings):
+    async def make():
+        engine = make_engine(settings)
+        user = User(id=uuid.uuid4(), tenant_id=FIRST, email=f"{uuid.uuid4().hex}@example.org", name="Solo")
+        async with make_sessions(engine).begin() as session:
+            await add_person(session, user)
+        await engine.dispose()
+        return user.id
+    solo = asyncio.run(make())
+    token = uuid.uuid4().hex
+    as_owner(settings, ("INSERT INTO sign_ins (token, user_id, expires_at) VALUES ($1, $2, now() + interval '1 hour')", hashed(token), solo))
+    me = anyone.become(token).get("/api/session").json()
+    [own] = me["workspaces"]
+    assert own["personal"] and own["role"] == "admin" and not me["person"]["may_make_workspaces"]
+    anyone.workspace = own["id"]
+    assert anyone.post("~/conversations").status_code == 201
+    for method, path, body in (("POST", "~/invitations", {"role": "viewer"}), ("POST", "~/leave", {}), ("PATCH", "~", {"name": "x"}),
+                               ("DELETE", "~", {"name": "Personal"})):
+        assert anyone.request(method, path, json=body).status_code == 409, path
+    assert anyone.post("/api/workspaces", json={"name": "Mine"}).status_code == 403  # admin of nothing but their own
+    for owner in (False, True):
+        assert anyone.become(person(settings, "admin", owner=owner)[1]).get("~/conversations").status_code == 404
+
+
+def test_team_admins_make_workspaces(client, settings):
+    mine = client.post("/api/workspaces", json={"name": "Night shift"})
+    assert mine.status_code == 201 and client.get("/api/session").json()["person"]["may_make_workspaces"]
+    client.workspace = mine.json()["id"]
+    assert client.post("~/invitations", json={"role": "planner"}).status_code == 201
+    client.workspace = FIRST
+    client.become(person(settings, "planner")[1])
     assert client.post("/api/workspaces", json={"name": "New"}).status_code == 403
     client.become(person(settings, None, owner=True)[1])
     made = client.post("/api/workspaces", json={"name": " New "}).json()
@@ -223,7 +255,7 @@ def test_company_accounts_need_an_invitation_once(company, client, settings):
     client.cookies.clear()
     assert company("u1", purpose="invite", token=token)[0] == f"/#/w/{FIRST}"
     me = client.get("/api/session").json()
-    assert me["person"]["name"] == "From Company" and me["person"]["email"] is None and me["workspaces"][0]["role"] == "planner"
+    assert me["person"]["name"] == "From Company" and me["person"]["email"] is None and [w["role"] for w in me["workspaces"]] == ["admin", "planner"]
     client.cookies.clear()
     assert company("u1")[0] == "/#/" and client.get("/api/session").json()["person"]["id"] == me["person"]["id"]
     client.cookies.clear()

@@ -30,6 +30,10 @@ Chat-first, open-source planning (OR-Tools) and simulation (SimPy). Apache-2.0.
   with a `workspace_id` needs a policy (`_wall` in migration 0004) and an entry in `WALLED`.
 - Links, sessions and passwords are stored as hashes. Company accounts are matched by issuer and subject, never by email.
 - The API port stays bound to 127.0.0.1: there is no https here.
+- Everyone has a personal workspace (`auth.add_person`); it refuses members (`workspaces._for_a_team`). Only the owner may
+  make new-password links for others, because such a link opens that person's personal workspace.
+- `packs/method.py` records how a plan was made. Solver calls go through `run_solver`. A new rule in `verify` also needs a
+  line in `checked`, and anything new the simulation varies needs one in `varied`.
 - A run and its queue entry are written in one transaction (`jobs.submit`). Schema changes need an Alembic migration;
   a test compares the models with the migrations.
 
@@ -37,6 +41,11 @@ Chat-first, open-source planning (OR-Tools) and simulation (SimPy). Apache-2.0.
 
 ## Assistant (`backend/agent/`)
 
+- Runs on Genkit (Python beta, so pinned to one minor version). An exception in a tool ends the turn: raise `Problem` to let
+  the model correct itself. Genkit logs provider errors, so `providers.py` silences its logger before importing it.
+- `deps.steps` is what people see as "How I got this answer". Tools write it (`ctx.did`), never the model.
+- `ask_user` pauses the turn; the next message answers it. The history is only ever added to.
+- Tests use `tests/scripted.py` as the model. `guide.py` and `evals/trial.py` still use Pydantic AI, a development dependency.
 - `grounding.py` checks that every number in a reply occurs in a successful tool result or in the user's own words, and
   sends the reply back if not. Do not count other history as a source: corrections repeat the invented numbers.
 - Tools do the arithmetic. A new key figure belongs in the pack's `report.py`, formatted by `packs/figures.py`.

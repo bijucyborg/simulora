@@ -2,8 +2,8 @@ import { createContext, useContext } from "react";
 
 export type Role = "viewer" | "planner" | "integrator" | "admin";
 export type Right = "view" | "plan" | "upload" | "connect" | "admin";
-export interface Person { id: string; name: string; email: string | null; owner: boolean; has_password: boolean; has_sso: boolean }
-export interface Workspace { id: string; name: string; role: Role; rights: Right[] }
+export interface Person { id: string; name: string; email: string | null; owner: boolean; may_make_workspaces: boolean; has_password: boolean; has_sso: boolean }
+export interface Workspace { id: string; name: string; role: Role; rights: Right[]; personal: boolean }
 export interface Session { person: Person | null; workspaces: Workspace[]; sso: string | null; setup: boolean }
 
 export const ROLES: Record<Role, [string, string]> = {

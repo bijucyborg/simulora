@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy import select
 
 from .access import Owner, current_user, public
-from .auth import Name, join, new_link, set_cookie, start_session, take_link
+from .auth import Name, add_person, join, new_link, set_cookie, start_session, take_link
 from .models import FIRST, Link, Tenant, User, Workspace
 from .secrets import SecretError, decrypt, encrypt
 
@@ -207,8 +207,7 @@ async def callback(request: Request, state: str = "", code: str = "") -> Redirec
             name = str(claims.get("name") or claims.get("preferred_username") or claims.get("email") or "New member")
             tenant = (await session.get(Workspace, invite.workspace_id)).tenant_id
             user = User(id=uuid.uuid4(), tenant_id=tenant, name=name.strip()[:100] or "New member", issuer=issuer, subject=subject)
-            session.add(user)
-            await session.flush()
+            await add_person(session, user)
         if invite is not None:
             await join(session, invite, user)
             await session.delete(invite)

@@ -41,7 +41,7 @@ test("sign in, wrong password, sign out", async ({ browser }) => {
 
 test("each role sees what it can use", async ({ page, browser }) => {
   await page.goto("/");
-  await page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: /load|freight|container/i }) }).getByRole("button").click();
+  await page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: /load|freight|container/i }) }).getByRole("button", { name: "Open example" }).click();
   await expect(page.locator(".answer")).toBeVisible({ timeout: 120_000 });
   const plan = page.url();
 
@@ -78,11 +78,12 @@ test("each role sees what it can use", async ({ page, browser }) => {
 
 test("a second workspace starts empty", async ({ page }) => {
   const name = `Site ${Date.now()}`;
-  await page.goto("/#/account");
-  await page.getByText("New workspace").click();
+  await page.goto("/");
+  await page.getByRole("link", { name: "New team workspace" }).click();
   await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await expect(page.getByLabel("Workspace")).toHaveValue(/.+/);
+  await expect(page.getByRole("heading", { name })).toBeVisible();
+  await page.getByRole("button", { name: "New plan" }).click();
   await expect(page.getByRole("heading", { name: "What do you need to plan?" })).toBeVisible();
   await expect(page.locator("a[href*='/c/']")).toHaveCount(0);
   await shot(page, "second-workspace");
@@ -90,5 +91,16 @@ test("a second workspace starts empty", async ({ page }) => {
   await page.getByText("Rename or delete").click();
   await page.getByLabel(/^Type/).fill(name);
   await page.getByRole("button", { name: "Delete for good" }).click();
-  await expect(page.locator(".which")).toContainText("My workspace");
+  await expect(page.locator(".which")).toContainText("Team workspace");
+});
+
+test("the personal workspace is only for its owner", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Workspace").selectOption({ label: "Personal (only you)" });
+  await expect(page.getByRole("link", { name: /AI model/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Members/ })).toHaveCount(0);
+  await page.getByRole("link", { name: /Test Admin/ }).click();
+  await expect(page.getByText("Nobody else can open it.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Leave/ })).toHaveCount(0);
+  await shot(page, "personal");
 });

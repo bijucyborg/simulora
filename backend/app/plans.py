@@ -1,6 +1,7 @@
 """What the interface needs beside the chat: scenarios, their assumptions, plans, comparison and export."""
 from __future__ import annotations
 
+import asyncio
 import re
 import uuid
 from datetime import datetime
@@ -16,7 +17,7 @@ from . import jobs
 from .access import IN_WORKSPACE, Access, Planner, Viewer
 from .export import workbook
 from .models import Conversation, Run, SavedScenario
-from .packs import PACKS
+from .packs import PACKS, check_again
 from .scenarios import ScenarioError, change, compare, create, new_run
 
 router = APIRouter(prefix=IN_WORKSPACE)
@@ -139,6 +140,20 @@ async def create_run(body: NewRun, at: Planner) -> RunView:
         await jobs.submit(session, run)
         await session.refresh(run)
     return RunView.model_validate(run)
+
+
+_checks = asyncio.Semaphore(1)  # a check keeps a processor busy for some seconds
+
+
+@router.post("/runs/{run_id}/check")
+async def check_run(run_id: uuid.UUID, at: Viewer) -> dict:
+    """Check a finished plan again, here and now, against every rule and in the simulation. Changes nothing."""
+    async with at.sessions() as session:
+        run = await at.find(session, Run, run_id)
+    if run is None or run.result is None:
+        raise HTTPException(404, "There is no finished plan here.")
+    async with _checks:
+        return await asyncio.to_thread(check_again, run.pack, run.scenario, run.simulation, run.result)
 
 
 @router.get("/runs/{run_id}")

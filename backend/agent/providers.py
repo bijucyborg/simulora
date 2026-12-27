@@ -4,11 +4,17 @@ from __future__ import annotations
 import asyncio
 import logging
 import secrets
-from typing import Literal
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any, Literal
 
+import structlog
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
-from pydantic_ai import Agent, exceptions
-from pydantic_ai.models import Model
+
+# Genkit logs the text of provider errors, which can hold keys and customer data. It must be silenced before it is loaded.
+structlog.configure(wrapper_class=structlog.make_filtering_bound_logger(logging.CRITICAL))
+
+from genkit import ErrorReason, Failure, Genkit
 
 log = logging.getLogger(__name__)
 
@@ -43,93 +49,141 @@ class ModelChoice(BaseModel):
         return "claude" in self.model.lower() if self.claude is None else self.claude
 
 
-def _entra():
+@dataclass(frozen=True)
+class AiModel:
+    """A model Genkit can call: its name there and the plugin that reaches it."""
+    name: str
+    plugin: Any = None
+    prepare: Callable[[Genkit], object] | None = None  # registers a scripted model in tests
+
+    @property
+    def label(self) -> str:
+        """The name people know the model by."""
+        return self.name.split("/", 1)[-1]
+
+    def start(self) -> Genkit:
+        """A Genkit of its own for each request, so that keys of different workspaces never meet."""
+        ai = Genkit(plugins=[self.plugin] if self.plugin else [])
+        if self.prepare:
+            self.prepare(ai)
+        return ai
+
+
+def _entra(scope: str) -> Callable[[], str]:
     from azure.identity import DefaultAzureCredential, get_bearer_token_provider
 
-    return DefaultAzureCredential(), get_bearer_token_provider
+    return get_bearer_token_provider(DefaultAzureCredential(), scope)
 
 
-def make_model(c: ModelChoice, secret: SecretStr | None) -> Model:
+def _aws_session(key: str, region: str):
+    """Signs in to Bedrock with an API key instead of the machine's identity."""
+    import boto3
+    from botocore.config import Config
+    from botocore.session import Session
+    from botocore.tokens import FrozenAuthToken
+
+    class WithKey(Session):
+        def get_auth_token(self, **_):
+            return FrozenAuthToken(key)
+
+        def get_credentials(self):
+            return None
+
+    session = WithKey()
+    session.set_default_client_config(Config(signature_version="bearer"))
+    return boto3.Session(botocore_session=session, region_name=region)
+
+
+def _claude_on_foundry(c: ModelChoice, key: str | None):
+    import httpx
+    from genkit_anthropic import Anthropic
+
+    if key:
+        return Anthropic(api_key=key, base_url=c.endpoint)
+    token = _entra("https://ai.azure.com/.default")
+
+    async def sign(request: httpx.Request) -> None:
+        request.headers.pop("x-api-key", None)
+        request.headers["Authorization"] = f"Bearer {await asyncio.to_thread(token)}"
+
+    return Anthropic(api_key="signed-by-entra", base_url=c.endpoint, client_options={
+        "http_client": httpx.AsyncClient(event_hooks={"request": [sign]}, timeout=600)})
+
+
+def make_model(c: ModelChoice, secret: SecretStr | None) -> AiModel:
     """Bedrock, Vertex and Foundry use the machine's own cloud identity when there is no key."""
     key = secret.get_secret_value() if secret else None
     if c.provider in NEEDS_KEY and not key:
         raise ValueError("This provider needs an API key.")
     if c.provider == "google":
-        from pydantic_ai.models.google import GoogleModel
-        from pydantic_ai.providers.google import GoogleProvider
+        from genkit_google_genai import GoogleAI
 
-        return GoogleModel(c.model, provider=GoogleProvider(api_key=key))
+        return AiModel(f"googleai/{c.model}", GoogleAI(api_key=key))
     if c.provider == "openai":
-        from pydantic_ai.models.openai import OpenAIResponsesModel
-        from pydantic_ai.providers.openai import OpenAIProvider
+        from genkit_openai import OpenAI
 
-        return OpenAIResponsesModel(c.model, provider=OpenAIProvider(
-            base_url="https://api.openai.com/v1", api_key=key))
-    if c.provider == "compatible":
-        from pydantic_ai.models.openai import OpenAIChatModel
-        from pydantic_ai.providers.openai import OpenAIProvider
-
-        return OpenAIChatModel(c.model, provider=OpenAIProvider(base_url=c.endpoint, api_key=key or "none"))
-    if c.provider == "bedrock":
-        from pydantic_ai.models.bedrock import BedrockConverseModel
-        from pydantic_ai.providers.bedrock import BedrockProvider
-
-        extra = {"api_key": key} if key else {}
-        return BedrockConverseModel(c.model, provider=BedrockProvider(region_name=c.region, **extra))
-    if c.provider == "vertex" and not c.is_claude:
-        from pydantic_ai.models.google import GoogleModel
-        from pydantic_ai.providers.google_cloud import GoogleCloudProvider
-
-        return GoogleModel(c.model, provider=GoogleCloudProvider(project=c.project, location=c.region))
-    if c.provider == "foundry" and not c.is_claude:
-        from openai import AsyncAzureOpenAI
-        from pydantic_ai.models.openai import OpenAIChatModel
-        from pydantic_ai.providers.azure import AzureProvider
-
-        auth = {"api_key": key}
-        if not key:
-            credential, provider = _entra()
-            auth = {"azure_ad_token_provider": provider(credential, "https://cognitiveservices.azure.com/.default")}
-        client = AsyncAzureOpenAI(azure_endpoint=c.endpoint, api_version="2024-10-21", **auth)
-        return OpenAIChatModel(c.model, provider=AzureProvider(openai_client=client))
-
-    import anthropic
-    from pydantic_ai.models.anthropic import AnthropicModel
-    from pydantic_ai.providers.anthropic import AnthropicProvider
-
+        return AiModel(f"openai/{c.model}", OpenAI(api_key=key, base_url="https://api.openai.com/v1"))
     if c.provider == "anthropic":
-        return AnthropicModel(c.model, provider=AnthropicProvider(api_key=key, base_url="https://api.anthropic.com"))
+        from genkit_anthropic import Anthropic
+
+        return AiModel(f"anthropic/{c.model}", Anthropic(api_key=key, base_url="https://api.anthropic.com"))
+    if c.provider == "compatible":
+        from genkit_openai import OpenAICompatible
+
+        return AiModel(f"own/{c.model}", OpenAICompatible(name="own", base_url=c.endpoint, api_key=key))
+    if c.provider == "bedrock":
+        from genkit_amazon_bedrock import Bedrock
+
+        return AiModel(f"bedrock/{c.model}", Bedrock(region=c.region, session=_aws_session(key, c.region) if key else None))
+    if c.provider == "vertex" and c.is_claude:
+        from genkit_anthropic import Anthropic, GoogleCloud
+
+        return AiModel(f"anthropic/{c.model}", Anthropic(backend=GoogleCloud(project=c.project, location=c.region)))
     if c.provider == "vertex":
-        client = anthropic.AsyncAnthropicVertex(project_id=c.project, region=c.region)
-    elif key:
-        client = anthropic.AsyncAnthropicFoundry(base_url=c.endpoint, api_key=key)
-    else:
-        credential, provider = _entra()
-        client = anthropic.AsyncAnthropicFoundry(
-            base_url=c.endpoint, azure_ad_token_provider=provider(credential, "https://ai.azure.com/.default"))
-    return AnthropicModel(c.model, provider=AnthropicProvider(anthropic_client=client))
+        from genkit_google_genai import VertexAI
+
+        return AiModel(f"vertexai/{c.model}", VertexAI(project=c.project, location=c.region))
+    if c.is_claude:
+        return AiModel(f"anthropic/{c.model}", _claude_on_foundry(c, key))
+
+    from genkit_openai import OpenAICompatible
+
+    base = c.endpoint.rstrip("/")
+    if not key:
+        token = _entra("https://cognitiveservices.azure.com/.default")
+
+    async def fresh() -> str:
+        return await asyncio.to_thread(token)
+
+    return AiModel(f"foundry/{c.model}", OpenAICompatible(
+        name="foundry", base_url=base if base.endswith("/v1") else f"{base}/openai/v1", api_key=key or fresh))
 
 
-MESSAGES = [  # first match wins
-    (exceptions.ModelAuthenticationError, "The AI provider did not accept the key or sign-in."),
-    (exceptions.ModelNotFoundError, "The AI provider does not offer this model to your account."),
-    (exceptions.ModelQuotaExceededError, "The account with the AI provider has no credit or quota left."),
-    (exceptions.ModelRateLimitError, "The AI provider is limiting requests. Try again in a minute."),
-    (exceptions.ModelContextWindowExceededError, "This conversation is too long for the model. Start a new one."),
-    (exceptions.ModelConnectionError, "The AI provider could not be reached."),
-    (exceptions.ModelUnavailableError, "The AI provider is overloaded. Try again in a minute."),
-    (exceptions.ModelServerError, "The AI provider had an internal error. Try again in a minute."),
-    (exceptions.ModelRequestRejectedError, "The AI provider rejected the request. The model may not support tools."),
-    (exceptions.ContentFilterError, "The AI model declined to answer this."),
-    (exceptions.UsageLimitExceeded, "This took too many steps. Try a smaller question."),
-    (TimeoutError, "The AI model took too long to answer."),
-]
+REASONS = {
+    ErrorReason.MAX_TURNS_EXCEEDED: "This took too many steps. Try a smaller question.",
+    ErrorReason.INVALID_CREDENTIALS: "The AI provider did not accept the key or sign-in.",
+    ErrorReason.MODEL_NOT_FOUND: "The AI provider does not offer this model to your account.",
+    ErrorReason.TOOL_NOT_FOUND: "The AI model made a mistake. Please try again.",
+    ErrorReason.TOOL_FAILED: "Something went wrong. Please try again.",
+}
+STATUSES = {
+    "UNAUTHENTICATED": REASONS[ErrorReason.INVALID_CREDENTIALS],
+    "PERMISSION_DENIED": REASONS[ErrorReason.INVALID_CREDENTIALS],
+    "NOT_FOUND": REASONS[ErrorReason.MODEL_NOT_FOUND],
+    "RESOURCE_EXHAUSTED": "The AI provider is limiting requests, or the account has no quota left. Try again in a minute.",
+    "UNAVAILABLE": "The AI provider could not be reached or is overloaded. Try again in a minute.",
+    "DEADLINE_EXCEEDED": "The AI model took too long to answer.",
+    "INVALID_ARGUMENT": "The AI provider rejected the request. The model may not support tools, or the conversation is too long.",
+}
 
 
-def explain_error(error: Exception) -> str:
+def explain_error(error: Failure | Exception) -> str:
     """A safe message. Provider errors can contain keys and data, so their text is never passed on or logged."""
-    log.warning("AI model call failed: %s (status %s)", type(error).__name__, getattr(error, "status_code", "-"))
-    return next((text for kind, text in MESSAGES if isinstance(error, kind)), "The AI model could not be used.")
+    if isinstance(error, TimeoutError):
+        return STATUSES["DEADLINE_EXCEEDED"]
+    status, reason = getattr(error, "status", "-"), getattr(error, "reason", None)
+    log.warning("AI model call failed: %s (status %s, reason %s)", type(error).__name__, status, reason or "-")
+    return REASONS.get(reason) or STATUSES.get(status) or "The AI model could not be used."
 
 
 async def test_connection(choice: ModelChoice, secret: SecretStr | None) -> str | None:
@@ -137,15 +191,19 @@ async def test_connection(choice: ModelChoice, secret: SecretStr | None) -> str 
     code = str(secrets.randbelow(900_000) + 100_000)
 
     async def attempt() -> str | None:
-        agent = Agent(make_model(choice, secret))
+        model = make_model(choice, secret)
+        ai = model.start()
 
-        @agent.tool_plain
-        def read_code() -> str:
+        @ai.tool()
+        async def read_code() -> str:
             """Return the test code."""
             return code
 
-        result = await agent.run("Call read_code, then reply with the code only.")
-        return None if code in result.output else "The model answered but did not use tools, which the assistant needs."
+        result = await ai.generate(model=model.name, prompt="Call read_code, then reply with the code only.", tools=[read_code],
+                                   max_turns=3)
+        if result.error:
+            return explain_error(result.error)
+        return None if code in result.text else "The model answered but did not use tools, which the assistant needs."
 
     try:
         return await asyncio.wait_for(attempt(), 45)

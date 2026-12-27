@@ -75,3 +75,10 @@ def simulate(s: Scenario, plan: Plan, settings: Settings | None = None) -> Relia
         runs=n, all_on_time=perfect / n, container_on_time={c.id: on_time[c.id] / n for c in plan.containers},
         missed_departure={c.id: missed[c.id] / n for c in plan.containers},
         dock_busy_share=round(busy / staffed, 3) if staffed else 0)
+
+
+def varied(settings: Settings) -> list[str]:
+    late = f"{settings.late_chance:.0%}, by {settings.mean_late_minutes / 60:g} hours on average"
+    out = [f"The cartons for a container are late with a chance of {late}",
+           f"Loading takes longer or shorter, by about {settings.variability:.0%}"]
+    return [*out, "Trucks, trains and ships arrive late, as often as the assumptions say"] if settings.transport_delays else out

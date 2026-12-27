@@ -146,3 +146,20 @@ def verify(s: Scenario, plan: Plan) -> list[str]:
     if cost != plan.freight_cost_cents:
         errors.append(f"freight cost should be {cost}, not {plan.freight_cost_cents}")
     return errors
+
+
+def checked(s: Scenario, plan: Plan) -> list[tuple[str, int]]:
+    """What verify looks at, in plain words, with how many cases of each this plan has."""
+    cartons, containers = sum(len(p.boxes) for p in plan.pallets), len(plan.containers)
+    placed = sum(len(c.placements) for c in plan.containers)
+    return [
+        ("Every ordered carton is on exactly one pallet", cartons),
+        ("No carton overlaps another, overhangs, floats or is crushed", cartons),
+        ("No pallet is too tall or too heavy", len(plan.pallets)),
+        ("Every pallet is in one container or listed as not shipped", len(plan.pallets)),
+        ("Pallets fit inside the container and do not overlap", placed),
+        ("Every pallet goes to the right place, is ready in time and arrives in time", placed),
+        ("No container is too heavy or out of balance", containers),
+        ("Departures have room, and the docks have enough time", containers),
+        ("The freight cost adds up", containers),
+    ]

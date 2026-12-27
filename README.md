@@ -47,7 +47,8 @@ The dates are always next week. Start `example-data` again to move them:
 
 ### People, workspaces and roles
 
-Plans, chats, connections and the AI model belong to one workspace. An admin invites people under "Members" with a link
+Everyone has a personal workspace that nobody else can open, not even the owner of the installation. Admins of a team
+workspace can create more of them for other teams. Plans, chats, connections and the AI model belong to one workspace. An admin invites people under "Members" with a link
 that works once; no mail server is needed. The same page makes links for forgotten passwords.
 
 | Role | May |
@@ -57,14 +58,26 @@ that works once; no mail server is needed. The same page makes links for forgott
 | Integrator | See plans, connect business systems |
 | Admin | Everything, including members and the AI model |
 
-The first account owns the installation: it can also create workspaces and set up company sign-in (OpenID Connect) under
+The first account owns the installation: it can also set up company sign-in (OpenID Connect) under
 its name. If the owner is locked out: `docker compose exec api python -m app.auth reset owner@example.org`.
 
 ### AI model
 
 The chat uses your own model. Set it up under "AI model" in the browser, or put `GEMINI_API_KEY` or
 `ANTHROPIC_API_KEY` in `.env`. Supported: Google, Anthropic, OpenAI, Bedrock, Vertex, Foundry, or any OpenAI-compatible server such as Ollama.
-Only Google's API has been tried live so far.
+Only Google's API has been tried live so far. The exchange with the model runs on [Genkit](https://genkit.dev), whose Python
+edition is a beta. Genkit is not involved in planning.
+
+### How a plan is made, and how to check it
+
+The AI model never makes a plan. It fills in assumptions, starts the programs below and explains the outcome.
+
+1. [OR-Tools](https://github.com/google/or-tools) (Google, Apache 2.0) searches for the plan.
+2. A separate check, which shares no code with the search, refuses any plan that breaks a rule.
+3. [SimPy](https://gitlab.com/team-simpy/simpy) (MIT) plays the plan through many times with absences, delays and varying work times.
+
+They run in the `worker`, which gets no AI key; the worked examples need no AI model at all. Every plan has a tab "How it was
+worked out" with what really ran, and a button that checks the stored plan again. Every answer in the chat lists the steps behind it.
 
 The model receives your messages and the parts of scenarios and results needed to answer, including names in them.
 
@@ -76,7 +89,7 @@ machines. Passwords and sign-in cookies must not travel without https.
 ## Upgrade
 
 Coming from a version without sign-in, first add `APP_DB_PASSWORD` to `.env` (see `.env.example`). Everything you had is
-then in "My workspace", and the log shows a setup code for the first account.
+then in "Team workspace" (called "My workspace" before), and the log shows a setup code for the first account.
 
 ```sh
 ./scripts/backup.sh       # writes backups/orsimul-<time>.dump

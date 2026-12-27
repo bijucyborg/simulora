@@ -3,7 +3,7 @@
 - `PRODUCT.md` says who it is for.
 - Develop: `npm run dev` (port 5173, uses the running stack). Check: `npm test`, `npm run build`, and `npm run e2e`
   against a stack of its own: they create the first account and leave conversations behind. Use another
-  `COMPOSE_PROJECT_NAME`, `OR_SIMUL_PORT` and `OR_SIMUL_VERSION`, and set `BASE_URL`. They need Chrome.
+  `COMPOSE_PROJECT_NAME`, `OR_SIMUL_PORT` and `OR_SIMUL_VERSION`, and set `BASE_URL` and `DEMO_ERP_PORT` (a test changes stock there). They need Chrome.
 - `Gate.tsx` handles everything before a workspace is open. `~/` in an address means the current workspace (`api.ts`).
 - Hide what a role may not do with `useMe().can(...)`; the server checks it again.
 - Editable fields come from each pack's `assumptions.py`; `units.ts` converts units. A test checks every path.

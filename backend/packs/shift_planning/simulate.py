@@ -113,3 +113,8 @@ def simulate(s: Scenario, plan: Plan, settings: Settings | None = None) -> Relia
         runs=settings.runs, all_on_time=perfect / settings.runs,
         order_on_time={o: hits[o] / settings.runs for o in by_order}, stations=loads,
         bottleneck=max(loads, key=lambda x: x.busy_share).station_id if loads else None)
+
+
+def varied(settings: Settings) -> list[str]:
+    return [f"Each person misses a shift with a chance of {settings.absence_rate:.0%}",
+            f"Every piece of work takes longer or shorter, by about {settings.variability:.0%}"]

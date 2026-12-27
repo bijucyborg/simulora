@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Account } from "./Account";
 import { chat, get, send, timeZone } from "./api";
 import { Chat, type Pending } from "./Chat";
+import { NewWorkspace } from "./Gate";
 import { Members } from "./Members";
 import { ROLES, useLink, useMe } from "./me";
 import { Settings } from "./Settings";
@@ -12,7 +13,7 @@ import { madeAt } from "./units";
 import { PlanView } from "./PlanView";
 
 type Pane = "list" | "chat" | "plan";
-const PAGES = ["settings", "systems", "members", "account"] as const;
+const PAGES = ["settings", "systems", "members", "account", "new-workspace"] as const;
 /** Addresses look like #/w/<workspace>/c/<conversation>. */
 const route = () => {
   const [, , , page, id] = location.hash.split("/");
@@ -128,8 +129,11 @@ export function App() {
         {me.workspaces.length > 1 ? (
           <label className="which"><span className="hidden">Workspace</span>
             <select value={me.workspace.id} onChange={(e) => { location.hash = `/w/${e.target.value}/`; }}>
-              {me.workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
+              {me.workspaces.filter((w) => w.personal).map((w) => <option key={w.id} value={w.id}>{w.name} (only you)</option>)}
+              <optgroup label="Teams">{me.workspaces.filter((w) => !w.personal).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</optgroup>
+            </select></label>
         ) : <p className="which">{me.workspace.name}</p>}
+        {me.person.may_make_workspaces && <a className="more" href={link("/new-workspace")} onClick={() => setPane("chat")}>New team workspace</a>}
         {me.can("plan") && <button className="primary" onClick={() => go("/")}>New plan</button>}
         <ul>
           {conversations.map((c) => (
@@ -150,10 +154,10 @@ export function App() {
             <strong>AI model</strong>
             <span>{model === null ? "Checking" : model.configured ? model.choice?.model : "Not set up yet"}</span>
           </a>
-          <a className="foot" href={link("/members")} aria-current={at.page === "members" ? "page" : undefined}
-            onClick={() => setPane("chat")}><strong>Members</strong><span>Invite people, set roles</span></a></>}
+          {!me.workspace.personal && <a className="foot" href={link("/members")} aria-current={at.page === "members" ? "page" : undefined}
+            onClick={() => setPane("chat")}><strong>Members</strong><span>Invite people, set roles</span></a>}</>}
         <a className="foot" href={link("/account")} aria-current={at.page === "account" ? "page" : undefined}
-          onClick={() => setPane("chat")}><strong>{me.person.name}</strong><span>{ROLES[me.workspace.role][0]}</span></a>
+          onClick={() => setPane("chat")}><strong>{me.person.name}</strong><span>{me.workspace.personal ? "Your account" : ROLES[me.workspace.role][0]}</span></a>
       </nav>
       <div className="panes" role="group" aria-label="Show">
         {(["list", "chat", "plan"] as const).map((p) => (
@@ -164,7 +168,12 @@ export function App() {
       <main id="main" tabIndex={-1} data-split={!!(id && scenarios[id]?.length)}>
         {problem && <p className="alert" role="alert">{problem} <button onClick={() => setProblem("")}>Dismiss</button></p>}
         {at.page === "account" && <Account />}
-        {at.page === "members" && me.can("admin") && <Members />}
+        {at.page === "members" && me.can("admin") && !me.workspace.personal && <Members />}
+        {at.page === "new-workspace" && <section className="settings">
+          <h1>New team workspace</h1>
+          <p>For a team, a site or a customer. It has its own plans, chats, connections and AI model. You become its admin and can then invite people.</p>
+          <NewWorkspace onMade={async (made) => { await me.reload(); location.hash = `/w/${made}/members`; }} />
+        </section>}
         {at.page === "settings" && me.can("admin") && <Settings model={model} onSaved={loadModel} />}
         {at.page === "systems" && <Systems onChanged={() => guard(loadSystems)} />}
         {at.page === "start" && <Start packs={packs} model={model} systems={systems} onPlan={fromSystems} onAsk={ask} onDemo={demo} />}

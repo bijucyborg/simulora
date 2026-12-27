@@ -12,7 +12,7 @@ test.beforeEach(({ page }) => {
 
 async function example(page: Page, title: RegExp) {
   await page.goto("/");
-  await page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: title }) }).getByRole("button").click();
+  await page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: title }) }).getByRole("button", { name: "Open example" }).click();
   await expect(page.locator(".answer")).toBeVisible(PLANNED);
 }
 
@@ -26,6 +26,12 @@ test("shift planning: plan, change an assumption, compare, export", async ({ pag
   await shot(page, "shift");
   await page.getByRole("button", { name: "By station" }).click();
   await shot(page, "stations");
+
+  await page.getByRole("button", { name: "How it was worked out" }).click();
+  await expect(page.getByRole("link", { name: "OR-Tools" })).toBeVisible();
+  await page.getByRole("button", { name: "Check it again now" }).click();
+  await expect(page.getByText(/simulated runs gave exactly the same result/)).toBeVisible(PLANNED);
+  await shot(page, "method");
 
   await page.getByRole("button", { name: "What it assumes" }).click();
   const quantity = page.getByLabel(/Kits$/).first();

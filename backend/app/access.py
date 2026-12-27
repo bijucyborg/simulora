@@ -1,4 +1,4 @@
-"""Who may do what. Every endpoint declares exactly one of: public, signed_in, owner, needs(right)."""
+"""Who may do what. Every endpoint declares exactly one of: public, signed_in, team_admin, owner, needs(right)."""
 from __future__ import annotations
 
 import hashlib
@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 
 from .config import Settings
 from .db import make_sessions
-from .models import Activity, Membership, SignIn, User
+from .models import Activity, Membership, SignIn, User, Workspace
 
 COOKIE = "orsimul_session"
 
@@ -83,6 +83,21 @@ async def _owner(request: Request) -> User:
     return user
 
 
+async def may_make_workspaces(session, user: User) -> bool:
+    """The owner, and everybody who is admin of a team. Being admin of one's own personal workspace does not count."""
+    return user.owner or await session.scalar(select(Membership.user_id).join(
+        Workspace, Workspace.id == Membership.workspace_id).where(
+        Membership.user_id == user.id, Membership.role == "admin", Workspace.personal_for.is_(None)).limit(1)) is not None
+
+
+async def _team_admin(request: Request) -> User:
+    user = await _signed_in(request)
+    async with request.app.state.sessions() as session:
+        if not await may_make_workspaces(session, user):
+            raise HTTPException(403, "Only an admin of a team can create workspaces. Ask one of yours.")
+    return user
+
+
 def needs(right: Right):
     async def check(workspace_id: uuid.UUID, request: Request) -> Access:
         user = await _signed_in(request)
@@ -98,9 +113,10 @@ def needs(right: Right):
     return Depends(check)
 
 
-_public.declares, _signed_in.declares, _owner.declares = "public", "signed_in", "owner"
+_public.declares, _signed_in.declares, _team_admin.declares, _owner.declares = "public", "signed_in", "team_admin", "owner"
 public = Depends(_public)
 SignedIn = Annotated[User, Depends(_signed_in)]
+TeamAdmin = Annotated[User, Depends(_team_admin)]
 Owner = Annotated[User, Depends(_owner)]
 Viewer = Annotated[Access, needs(Right.VIEW)]
 Planner = Annotated[Access, needs(Right.PLAN)]

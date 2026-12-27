@@ -4,8 +4,8 @@ import json
 import os
 
 import pytest
-from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
-from pydantic_ai.models.function import FunctionModel
+from conftest import as_owner
+from scripted import say, scripted, use
 from small import SMALL
 
 pytestmark = [pytest.mark.usefixtures("worker"),
@@ -17,19 +17,21 @@ class Script:
     def __init__(self, *steps):
         self.steps, self.results, self.retries = list(steps), [], []
 
-    def __call__(self, messages, info):
-        for part in messages[-1].parts:
-            if isinstance(part, ToolReturnPart) and part.outcome == "success":
-                self.results.append(part.content)
-            elif "content" in dir(part) and len(messages) > 1:
-                self.retries.append(str(part.content))
+    def __call__(self, request):
+        for part in request.messages[-1].content:
+            if part.tool_response:
+                out = part.tool_response.output
+                refused = isinstance(out, dict) and "problem" in out
+                (self.retries if refused else self.results).append(out["problem"] if refused else out)
+            elif len(request.messages) > 2:  # after the instructions and the first message
+                self.retries.append(part.text)
         step = self.steps.pop(0)
         step = step(self.results) if callable(step) else step
-        return ModelResponse(parts=[TextPart(step) if isinstance(step, str) else ToolCallPart(*step)])
+        return say(step) if isinstance(step, str) else use(*step)
 
 
 def chat(start, script, text="Hello", conversation=None):
-    with start(FunctionModel(script)) as client:
+    with start(scripted(script)) as client:
         if conversation is None:
             client.put("~/model", json={"choice": {"provider": "compatible", "model": "x",
                                                       "endpoint": "http://localhost:1/v1"}}).raise_for_status()
@@ -53,8 +55,13 @@ def test_plan_what_if_and_compare(signed_app):
         lambda r: ("run_simulation", {"scenario_id": r[0]["scenario_id"], "settings_json": '{"runs": 50}'}),
         "It costs 1,234.00 EUR now and 2,468.00 EUR afterwards.")
     _, events, saved = chat(signed_app, script, "Plan it")
-    assert events[-1] == ("answer", {"text": "It costs 1,234.00 EUR now and 2,468.00 EUR afterwards.",
-                                     "unverified_numbers": []})
+    answer = events[-1][1]
+    assert events[-1][0] == "answer" and answer["text"] == "It costs 1,234.00 EUR now and 2,468.00 EUR afterwards."
+    assert answer["unverified_numbers"] == [] and answer["how"]["numbers_checked"] == 2 and answer["how"]["model_calls"] == 8
+    steps = answer["how"]["steps"]
+    assert steps[0]["did"] == "Set up “Small”" and steps[1]["did"] == "Made a plan for “Small” and tested it"
+    assert "OR-Tools" in steps[1]["by"] and steps[1]["run_id"] and steps[6]["by"] == "SimPy"
+    assert saved["messages"][1]["how"] == answer["how"]
     assert ("progress", {"text": "Planning “Small”"}) in events
     first, _, changed, _, comparison, pallets, simulation = script.results
     assert changed["copied"] and changed["scenario_id"] != first["scenario_id"]  # planned scenarios stay as they were
@@ -101,14 +108,37 @@ def test_bad_changes_are_explained_to_the_model(signed_app):
     assert "no departure goes" in script.retries[0]
 
 
-def test_provider_failure_gives_a_clean_message(signed_app):
-    from pydantic_ai.exceptions import ModelHTTPError
-
-    def fail(messages, info):
-        raise ModelHTTPError(500, "m", {"key": "sk-secret"})
+def test_provider_failure_gives_a_clean_message(signed_app, caplog, capfd):
+    def fail(request):
+        raise RuntimeError("key sk-secret")
 
     _, events, saved = chat(signed_app, fail)
-    assert events[-1][0] == "error" and "sk-secret" not in json.dumps(events) and saved["messages"] == []
+    seen = json.dumps(events) + caplog.text + "".join(capfd.readouterr())  # Genkit writes to the terminal, not to logging
+    assert events[-1][0] == "error" and "sk-secret" not in seen and saved["messages"] == []
+
+
+def test_questions_are_asked_and_answered(signed_app):
+    asked = {"question": "Which site?", "choices": ["North", "South"]}
+    conversation, events, saved = chat(signed_app, Script(("ask_user", asked)), "Plan it")
+    assert events[-1][1]["text"] == "Which site?" and events[-1][1]["choices"] == ["North", "South"]
+    assert saved["messages"][1]["choices"] == ["North", "South"]
+    after = Script("Then I plan for North.")
+    _, events, saved = chat(signed_app, after, "North", conversation=conversation)
+    assert after.results == ["North"] and events[-1][1]["choices"] == [] and len(saved["messages"]) == 4
+
+
+def test_conversations_from_before_genkit_still_open(signed_app, settings):
+    conversation, _, _ = chat(signed_app, Script("Hello."), "First")
+    as_owner(settings, ("UPDATE conversations SET history = $1::jsonb WHERE id = $2",
+                        json.dumps([{"kind": "request", "parts": []}]), conversation))
+    seen = []
+
+    def play(request):
+        seen.extend(p.text for m in request.messages if m.role != "system" for p in m.content)
+        return say("Yes.")
+
+    _, events, _ = chat(signed_app, play, "Still there?", conversation=conversation)
+    assert events[-1][0] == "answer" and seen == ["First", "Hello.", "Still there?"]
 
 
 def test_model_key_is_encrypted_and_never_moves(settings, client, monkeypatch):

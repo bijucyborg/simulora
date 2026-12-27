@@ -1,8 +1,11 @@
 """The solver packs the service can run."""
 from __future__ import annotations
 
+import os
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from pydantic import BaseModel
 
@@ -14,9 +17,12 @@ from packs.load_planning.report import COMPARISON_NOTE as LOAD_NOTE
 from packs.load_planning.report import figures as load_figures
 from packs.load_planning.simulate import Settings as LoadSettings
 from packs.load_planning.simulate import simulate as load_simulate
+from packs.load_planning.simulate import varied as load_varied
 from packs.load_planning.solve import solve as load_solve
 from packs.load_planning.validate import validate as load_validate
+from packs.load_planning.verify import checked as load_checked
 from packs.load_planning.verify import verify as load_verify
+from packs.method import TOOLS, recording
 from packs.shift_planning import schema as shift_schema
 from packs.shift_planning.assumptions import assumptions as shift_assumptions
 from packs.shift_planning.demo import data as shift_demo
@@ -25,8 +31,10 @@ from packs.shift_planning.report import COMPARISON_NOTE as SHIFT_NOTE
 from packs.shift_planning.report import figures as shift_figures
 from packs.shift_planning.simulate import Settings as ShiftSettings
 from packs.shift_planning.simulate import simulate as shift_simulate
+from packs.shift_planning.simulate import varied as shift_varied
 from packs.shift_planning.solve import solve as shift_solve
 from packs.shift_planning.validate import validate as shift_validate
+from packs.shift_planning.verify import checked as shift_checked
 from packs.shift_planning.verify import verify as shift_verify
 
 
@@ -39,7 +47,9 @@ class Pack:
     validate: Callable
     solve: Callable
     verify: Callable
+    checked: Callable  # what verify looks at, for people
     simulate: Callable
+    varied: Callable  # what the simulation changes at random, for people
     simulation: type[BaseModel]
     figures: Callable
     comparison_note: str  # for the assistant: how much two plans differ by chance
@@ -54,29 +64,60 @@ PACKS: dict[str, Pack] = {
     "load_planning": Pack(
         "Load planning",
         "Cartons onto pallets, pallets into containers, containers onto truck, rail or vessel departures.",
-        load_schema.Scenario, load_schema.Plan, load_validate, load_solve, load_verify, load_simulate,
+        load_schema.Scenario, load_schema.Plan, load_validate, load_solve, load_verify, load_checked, load_simulate, load_varied,
         LoadSettings, load_figures, LOAD_NOTE, LOAD_CAUTION, load_assumptions,
         lambda plan: bool(plan.containers), load_demo.scenario, load_demo.QUESTIONS),
     "shift_planning": Pack(
         "Shift planning",
         "Who works which shift at which station so that kits are packed on time.",
-        shift_schema.Scenario, shift_schema.Plan, shift_validate, shift_solve, shift_verify, shift_simulate,
+        shift_schema.Scenario, shift_schema.Plan, shift_validate, shift_solve, shift_verify, shift_checked, shift_simulate, shift_varied,
         ShiftSettings, shift_figures, SHIFT_NOTE, SHIFT_CAUTION, shift_assumptions,
         lambda plan: plan.status != "no_solution", shift_demo.scenario, shift_demo.QUESTIONS),
 }
+
+
+AI_KEYS = ("GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY")
+
+
+def _rules(pack: Pack, s, plan) -> list[dict]:
+    return [{"rule": rule, "cases": cases} for rule, cases in pack.checked(s, plan)]
 
 
 def execute(pack_name: str, scenario: dict, simulation: dict | None = None, plan: dict | None = None) -> dict:
     """Solve, check and stress-test; with `plan`, only stress-test it. Blocking: call it from a thread."""
     pack = PACKS[pack_name]
     s = pack.scenario.model_validate(scenario)
-    result = pack.solve(s) if plan is None else pack.plan.model_validate(plan)
-    if result.status != "no_solution" and (errors := pack.verify(s, result)):
+    with recording() as solves:
+        result = pack.solve(s) if plan is None else pack.plan.model_validate(plan)
+    solved = result.status != "no_solution"
+    if solved and (errors := pack.verify(s, result)):
         raise RuntimeError(f"The plan broke its own rules: {errors[:5]}")
     settings = pack.simulation.model_validate(simulation or {})
+    began = time.monotonic()
     reliability = pack.simulate(s, result, settings) if pack.has_plan(result) else None
     return {
         "plan": result.model_dump(mode="json"),
         "reliability": reliability.model_dump(mode="json") if reliability else None,
         "figures": [f.model_dump(mode="json") for f in pack.figures(s, result, reliability)],
+        "method": {
+            "tools": TOOLS, "made_at": datetime.now(UTC).isoformat(),
+            "ai_key_here": any(os.environ.get(k) for k in AI_KEYS),  # false in the worker: it cannot reach an AI model
+            "solves": [x.model_dump(mode="json") for x in solves],
+            "rules": _rules(pack, s, result) if solved else [],
+            "simulation": {"runs": settings.runs, "varied": pack.varied(settings),
+                           "seconds": time.monotonic() - began} if reliability else None,
+        },
     }
+
+
+def check_again(pack_name: str, scenario: dict, simulation: dict | None, result: dict) -> dict:
+    """Look for broken rules in a stored plan and play the simulation again. The random numbers are the same as the first
+    time, so the outcome must be too. Blocking: call it from a thread."""
+    pack = PACKS[pack_name]
+    s, plan = pack.scenario.model_validate(scenario), pack.plan.model_validate(result["plan"])
+    solved = plan.status != "no_solution"
+    broken = pack.verify(s, plan) if solved else []
+    settings = pack.simulation.model_validate(simulation or {})
+    reliability = pack.simulate(s, plan, settings).model_dump(mode="json") if pack.has_plan(plan) else None
+    return {"rules": _rules(pack, s, plan) if solved else [], "broken": len(broken),
+            "runs": settings.runs if reliability else 0, "same": reliability == result["reliability"]}

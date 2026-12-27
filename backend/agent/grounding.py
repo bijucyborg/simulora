@@ -46,3 +46,8 @@ def unfounded(reply: str, texts: list[str]) -> list[str]:
         if not any(abs(r - k) < 1e-9 or round(k, min(places, 6)) == r for r in readings(match) for k in known):
             missing.append(match.strip())
     return list(dict.fromkeys(missing))
+
+
+def count_numbers(reply: str) -> int:
+    """How many different numbers `unfounded` looks for in a reply."""
+    return len({m.strip() for m in NUMBER.findall(LIST_MARKER.sub("", reply)) if m.strip().lstrip("+-") not in ("0", "1", "2")})
