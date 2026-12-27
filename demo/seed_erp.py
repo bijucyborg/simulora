@@ -7,6 +7,7 @@ from __future__ import annotations
 import os
 import xmlrpc.client
 from datetime import datetime, time, timedelta
+from time import sleep
 
 URL, DB = os.environ.get("ERP_URL", "http://erp:8069"), "erp"
 USER = PASSWORD = "admin"
@@ -19,7 +20,14 @@ def at(day: int, hour: int) -> str:
     return f"{MONDAY + timedelta(days=day, hours=hour):%Y-%m-%d %H:%M:%S}"
 
 
-uid = xmlrpc.client.ServerProxy(f"{URL}/xmlrpc/2/common").authenticate(DB, USER, PASSWORD, {})
+for _ in range(60):  # on its very first start Odoo restarts once, just after it reports to be ready
+    try:
+        uid = xmlrpc.client.ServerProxy(f"{URL}/xmlrpc/2/common").authenticate(DB, USER, PASSWORD, {})
+        break
+    except (OSError, xmlrpc.client.Error):
+        sleep(2)
+else:
+    raise SystemExit("The example ERP does not answer.")
 models = xmlrpc.client.ServerProxy(f"{URL}/xmlrpc/2/object", allow_none=True)
 
 

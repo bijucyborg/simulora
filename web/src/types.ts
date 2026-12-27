@@ -60,7 +60,7 @@ export interface LoadResult {
   reliability: { container_on_time: Record<string, number> } | null;
   figures: Figure[];
 }
-export interface Message { role: "user" | "assistant"; text: string; unverified_numbers?: string[] }
+export interface Message { role: "user" | "assistant"; text: string; by?: string; unverified_numbers?: string[] }
 export interface Conversation { id: string; title: string; created_at: string }
 export interface Comparison {
   first: string; second: string; caution: string | null;
@@ -75,6 +75,6 @@ export interface DataSet { path: string; fields: Record<string, string> }
 export interface Kind_ { kind: string; title: string; role: "erp" | "workforce" | "transport"; needs: string[]; mapping: Record<string, DataSet> }
 export interface System {
   id: string; name: string; kind: string; title: string; role: Kind_["role"];
-  settings: { url: string; database: string; username: string; mapping: Record<string, DataSet> };
+  settings?: { url: string; database: string; username: string; mapping: Record<string, DataSet> };
 }
 export interface PlanWish { pack: PackName; erp_id: string; other_id: string; start: string; days: number }

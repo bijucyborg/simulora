@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy import select
 
@@ -15,12 +15,13 @@ from data.convert import load_plan, shift_plan
 from data.sources import KINDS, ODOO_LOAD, ODOO_SHIFT, Settings, System, read
 
 from . import jobs
-from .models import DEFAULT_TENANT, Conversation, SavedScenario
+from .access import IN_WORKSPACE, Access, Connector, Planner, Right, Viewer
+from .models import Conversation, SavedScenario
 from .models import System as Stored
 from .scenarios import ScenarioError, checked, new_run
 from .secrets import SecretError, decrypt, encrypt
 
-router = APIRouter(prefix="/api")
+router = APIRouter(prefix=IN_WORKSPACE)
 # planner: the second system it needs, what to read from the ERP, the translation, and the usual number of days
 RECIPES = {"shift_planning": ("workforce", ODOO_SHIFT, shift_plan, 5),
            "load_planning": ("transport", ODOO_LOAD, load_plan, 14)}
@@ -51,9 +52,9 @@ def view(s: Stored) -> dict:
             "settings": s.settings | {"mapping": {k: v.model_dump() for k, v in mapping.items()}}}
 
 
-async def stored(session, system_id: uuid.UUID) -> Stored:
-    found = await session.get(Stored, system_id)
-    if found is None or found.tenant_id != DEFAULT_TENANT:
+async def stored(session, at: Access, system_id: uuid.UUID) -> Stored:
+    found = await at.find(session, Stored, system_id)
+    if found is None:
         raise ScenarioError("This system is no longer connected.")
     return found
 
@@ -62,7 +63,7 @@ def _place(settings: Settings) -> tuple:
     return settings.url, settings.database, settings.username
 
 
-async def _complete(session, state, body: SystemInput, old_id: uuid.UUID | None) -> System:
+async def _complete(session, at: Access, body: SystemInput, old_id: uuid.UUID | None) -> System:
     """With the stored password if none was typed, but never for another address, database or user."""
     if body.kind not in KINDS:
         raise HTTPException(422, "This kind of system is not supported.")
@@ -76,41 +77,43 @@ async def _complete(session, state, body: SystemInput, old_id: uuid.UUID | None)
             raise HTTPException(422, f"The mapping of {name} must name every field.")
     secret = body.secret if body.secret and body.secret.get_secret_value() else None
     if secret is None and old_id:
-        old = await stored(session, old_id)
+        old = await stored(session, at, old_id)
         if old.kind == body.kind and _place(Settings.model_validate(old.settings)) == _place(body.settings):
-            secret = decrypt(state.settings, old.secret)
+            secret = decrypt(at.settings, old.secret)
     if secret is None:
         raise HTTPException(422, "Enter the password or key. It is needed again when the address or user changes.")
     return System(name=body.name, kind=body.kind, settings=body.settings, secret=secret)
 
 
 @router.get("/systems/kinds")
-async def kinds() -> list[dict]:
+async def kinds(at: Viewer) -> list[dict]:
     return [{"kind": k, **v.model_dump(include={"title", "role", "needs", "mapping"})} for k, v in KINDS.items()]
 
 
-async def all_systems(session) -> list[Stored]:
-    return list(await session.scalars(select(Stored).where(Stored.tenant_id == DEFAULT_TENANT)
+async def all_systems(session, workspace_id: uuid.UUID) -> list[Stored]:
+    return list(await session.scalars(select(Stored).where(Stored.workspace_id == workspace_id)
                                       .order_by(Stored.created_at)))
 
 
 @router.get("/systems")
-async def list_systems(request: Request) -> list[dict]:
-    async with request.app.state.sessions() as session:
-        return [view(s) for s in await all_systems(session)]
+async def list_systems(at: Viewer) -> list[dict]:
+    """Addresses and user names are only for those who connect systems."""
+    async with at.sessions() as session:
+        found = [view(s) for s in await all_systems(session, at.workspace_id)]
+    return found if at.can(Right.CONNECT) else [{k: v for k, v in s.items() if k != "settings"} for s in found]
 
 
 @router.post("/systems", status_code=201)
 @router.put("/systems/{system_id}")
-async def save_system(body: SystemInput, request: Request, system_id: uuid.UUID | None = None) -> dict:
-    state = request.app.state
+async def save_system(body: SystemInput, at: Connector, system_id: uuid.UUID | None = None) -> dict:
     try:
-        async with state.sessions.begin() as session:
-            system = await _complete(session, state, body, system_id)
-            row = await stored(session, system_id) if system_id else Stored(id=uuid.uuid4(), tenant_id=DEFAULT_TENANT)
+        async with at.sessions.begin() as session:
+            system = await _complete(session, at, body, system_id)
+            row = await stored(session, at, system_id) if system_id else Stored(id=uuid.uuid4(), workspace_id=at.workspace_id)
             row.name, row.kind = body.name.strip(), body.kind
-            row.settings, row.secret = body.settings.model_dump(), encrypt(state.settings, system.secret)
+            row.settings, row.secret = body.settings.model_dump(), encrypt(at.settings, system.secret)
             session.add(row)
+            at.note(session, f"{'changed' if system_id else 'connected'} {row.name}")
             await session.flush()
             return view(row)
     except SecretError as error:
@@ -120,22 +123,23 @@ async def save_system(body: SystemInput, request: Request, system_id: uuid.UUID 
 
 
 @router.delete("/systems/{system_id}", status_code=204)
-async def remove_system(system_id: uuid.UUID, request: Request) -> None:
+async def remove_system(system_id: uuid.UUID, at: Connector) -> None:
     """Forgets the system and its password. Plans made with its data stay."""
-    async with request.app.state.sessions.begin() as session:
+    async with at.sessions.begin() as session:
         try:
-            await session.delete(await stored(session, system_id))
+            found = await stored(session, at, system_id)
+            at.note(session, f"disconnected {found.name}")
+            await session.delete(found)
         except ScenarioError as error:
             raise HTTPException(404, str(error)) from None
 
 
 @router.post("/systems/test")
-async def try_system(body: SystemInput, request: Request) -> dict:
+async def try_system(body: SystemInput, at: Connector) -> dict:
     """Reads everything the system is used for, once, and says how much there is."""
-    state = request.app.state
     try:
-        async with state.sessions() as session:
-            system = await _complete(session, state, body, body.id)
+        async with at.sessions() as session:
+            system = await _complete(session, at, body, body.id)
         kind = KINDS[system.kind]
         sets = list(kind.mapping) or [kind.check]
         today = datetime.now(UTC).date()
@@ -155,7 +159,7 @@ async def try_system(body: SystemInput, request: Request) -> dict:
     return {"ok": True, "message": "It works. Found " + ", ".join(f"{len(rows[k])} {k}" for k in sets) + "."}
 
 
-async def gather(state, wish: PlanRequest) -> tuple[dict, dict]:
+async def gather(at: Access, wish: PlanRequest) -> tuple[dict, dict]:
     """Read both systems and build a scenario. Returns its data and where they came from."""
     if wish.pack not in RECIPES:
         raise ScenarioError(f"Choose one of: {', '.join(RECIPES)}.")
@@ -167,12 +171,12 @@ async def gather(state, wish: PlanRequest) -> tuple[dict, dict]:
     today = datetime.now(zone).date()
     start = wish.start or today + timedelta(7 - today.weekday())
     days = wish.days or usual
-    async with state.sessions() as session:
-        rows = [await stored(session, i) for i in (wish.erp_id, wish.other_id)]
+    async with at.sessions() as session:
+        rows = [await stored(session, at, i) for i in (wish.erp_id, wish.other_id)]
     if [KINDS[r.kind].role for r in rows] != ["erp", role]:
         raise ScenarioError(f"This plan needs an ERP and a {role} system.")
     try:
-        erp, other = [System(name=r.name, kind=r.kind, settings=r.settings, secret=decrypt(state.settings, r.secret))
+        erp, other = [System(name=r.name, kind=r.kind, settings=r.settings, secret=decrypt(at.settings, r.secret))
                       for r in rows]
         last = start + timedelta(days - 1)
         from_erp, from_other = await asyncio.gather(
@@ -185,27 +189,26 @@ async def gather(state, wish: PlanRequest) -> tuple[dict, dict]:
         "request": wish.model_copy(update={"start": start, "days": days}).model_dump(mode="json")}
 
 
-def scenario_from(pack: str, data: dict, origin: dict, conversation_id: uuid.UUID,
+def scenario_from(workspace_id: uuid.UUID, pack: str, data: dict, origin: dict, conversation_id: uuid.UUID,
                   parent: SavedScenario | None = None) -> SavedScenario:
     name = data["name"]
     if parent:
         name = f"{name[:150]}, read {datetime.now(ZoneInfo(origin['request']['time_zone'])):%d %b %H:%M}"
-    return SavedScenario(id=uuid.uuid4(), tenant_id=DEFAULT_TENANT, conversation_id=conversation_id, pack=pack,
+    return SavedScenario(id=uuid.uuid4(), workspace_id=workspace_id, conversation_id=conversation_id, pack=pack,
                          name=name, data=data | {"name": name}, origin=origin, parent_id=parent.id if parent else None)
 
 
 @router.post("/systems/plan", status_code=201)
-async def plan_from_systems(body: PlanRequest, request: Request) -> dict:
-    state = request.app.state
+async def plan_from_systems(body: PlanRequest, at: Planner) -> dict:
     try:
-        data, origin = await gather(state, body)
+        data, origin = await gather(at, body)
     except ScenarioError as error:
         raise HTTPException(422, str(error)) from None
-    async with state.sessions.begin() as session:
-        c = Conversation(id=uuid.uuid4(), tenant_id=DEFAULT_TENANT, title=data["name"][:200])
+    async with at.sessions.begin() as session:
+        c = Conversation(id=uuid.uuid4(), workspace_id=at.workspace_id, title=data["name"][:200])
         session.add(c)
         await session.flush()
-        s = scenario_from(body.pack, data, origin, c.id)
+        s = scenario_from(at.workspace_id, body.pack, data, origin, c.id)
         session.add(s)
         await session.flush()
         await jobs.submit(session, new_run(s))
@@ -213,19 +216,18 @@ async def plan_from_systems(body: PlanRequest, request: Request) -> dict:
 
 
 @router.post("/scenarios/{scenario_id}/refresh", status_code=201)
-async def read_again(scenario_id: uuid.UUID, request: Request) -> dict:
+async def read_again(scenario_id: uuid.UUID, at: Planner) -> dict:
     """The same question with today's data, as a new version. Changes made by hand are not carried over."""
-    state = request.app.state
-    async with state.sessions() as session:
-        old = await session.get(SavedScenario, scenario_id)
-    if old is None or old.tenant_id != DEFAULT_TENANT or not old.origin:
+    async with at.sessions() as session:
+        old = await at.find(session, SavedScenario, scenario_id)
+    if old is None or not old.origin:
         raise HTTPException(404, "This plan was not made from a connected system.")
     try:
-        data, origin = await gather(state, PlanRequest.model_validate(old.origin["request"]))
+        data, origin = await gather(at, PlanRequest.model_validate(old.origin["request"]))
     except ScenarioError as error:
         raise HTTPException(422, str(error)) from None
-    async with state.sessions.begin() as session:
-        s = scenario_from(old.pack, data, origin, old.conversation_id, old)
+    async with at.sessions.begin() as session:
+        s = scenario_from(at.workspace_id, old.pack, data, origin, old.conversation_id, old)
         session.add(s)
         await session.flush()
         await jobs.submit(session, new_run(s))

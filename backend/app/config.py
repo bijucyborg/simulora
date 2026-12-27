@@ -12,6 +12,11 @@ class Settings(BaseSettings):
     db_user: str = "orsimul"
     db_password: SecretStr = SecretStr("")
     db_name: str = "orsimul"
+    # Only for `app.migrate`, which runs as the owner of the database: the password it gives the restricted role.
+    app_db_password: SecretStr = SecretStr("")
+
+    # Where people open the app. With https, sign-in cookies are only sent over https.
+    public_url: str = "http://localhost:8080"
 
     # Encrypts stored model keys. Without it, keys can only come from the environment.
     secret_key: SecretStr = SecretStr("")

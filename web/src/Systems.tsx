@@ -1,5 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { get, remove, send } from "./api";
+import { useMe } from "./me";
 import type { DataSet, Kind_, System } from "./types";
 
 const ROLE = { erp: "ERP", workforce: "Workforce planner", transport: "TMS" };
@@ -23,10 +24,10 @@ function Form({ kinds, start, onDone }: { kinds: Kind_[]; start: Draft; onDone: 
     setSaid(null);
     try {
       if (what === "test") {
-        const r = await send<{ ok: boolean; message: string }>("/api/systems/test", body);
+        const r = await send<{ ok: boolean; message: string }>("~/systems/test", body);
         setSaid({ ok: r.ok, text: r.message });
       } else {
-        await send(d.id ? `/api/systems/${d.id}` : "/api/systems", body, d.id ? "PUT" : "POST");
+        await send(d.id ? `~/systems/${d.id}` : "~/systems", body, d.id ? "PUT" : "POST");
         onDone(true);
       }
     } catch (error) {
@@ -72,6 +73,7 @@ function Form({ kinds, start, onDone }: { kinds: Kind_[]; start: Draft; onDone: 
 }
 
 export function Systems({ onChanged }: { onChanged: () => void }) {
+  const mayConnect = useMe().can("connect");
   const [kinds, setKinds] = useState<Kind_[]>([]);
   const [systems, setSystems] = useState<System[] | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -79,7 +81,7 @@ export function Systems({ onChanged }: { onChanged: () => void }) {
   const [problem, setProblem] = useState("");
   const load = useCallback(async () => {
     try {
-      const [k, s] = await Promise.all([get<Kind_[]>("/api/systems/kinds"), get<System[]>("/api/systems")]);
+      const [k, s] = await Promise.all([get<Kind_[]>("~/systems/kinds"), get<System[]>("~/systems")]);
       setKinds(k);
       setSystems(s);
     } catch (error) {
@@ -98,21 +100,22 @@ export function Systems({ onChanged }: { onChanged: () => void }) {
       {!!systems?.length && (
         <ul className="examples">
           {systems.map((s) => (
-            <li key={s.id}><div><h2>{s.name}</h2><p>{s.role === "erp" ? `${ROLE.erp}, ${s.title}` : s.title}, {new URL(s.settings.url).host}</p></div>
-              {leaving === s.id ? (
+            <li key={s.id}><div><h2>{s.name}</h2><p>{s.role === "erp" ? `${ROLE.erp}, ${s.title}` : s.title}{s.settings && `, ${new URL(s.settings.url).host}`}</p></div>
+              {!mayConnect ? null : leaving === s.id ? (
                 <div className="actions"><button onClick={async () => {
                   setLeaving("");
-                  try { await remove(`/api/systems/${s.id}`); await changed(); } catch (e) { setProblem((e as Error).message); }
+                  try { await remove(`~/systems/${s.id}`); await changed(); } catch (e) { setProblem((e as Error).message); }
                 }}>Yes, disconnect</button><button onClick={() => setLeaving("")}>Keep</button></div>
               ) : (
                 <div className="actions">
-                  <button onClick={() => setDraft({ id: s.id, name: s.name, kind: s.kind, secret: "", ...s.settings })}>Change<span className="hidden"> {s.name}</span></button>
+                  <button onClick={() => setDraft({ id: s.id, name: s.name, kind: s.kind, secret: "", ...s.settings! })}>Change<span className="hidden"> {s.name}</span></button>
                   <button onClick={() => setLeaving(s.id)}>Disconnect<span className="hidden"> {s.name}</span></button></div>
               )}</li>
           ))}
         </ul>
       )}
       {draft && kinds.length > 0 ? <Form key={draft.id ?? "new"} kinds={kinds} start={draft} onDone={async (saved) => { setDraft(null); if (saved) await changed(); }} />
+        : systems && !mayConnect ? <p className="quiet">Only Integrators and Admins can connect or change systems.</p>
         : systems && <button className="primary" onClick={() => setDraft(NEW)}>Connect a system</button>}
     </section>
   );

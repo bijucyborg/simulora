@@ -10,13 +10,19 @@ function explain(detail: unknown): string {
 
 async function check(response: Response): Promise<Response> {
   if (response.ok) return response;
+  if (response.status === 401 && !response.url.endsWith("/api/sign-in")) dispatchEvent(new Event("signed-out"));
   const body = await response.json().catch(() => ({}));
   throw new ApiError(explain(body.detail));
 }
 
+let workspace = "";
+export const enter = (id: string) => { workspace = id; };
+/** An address that starts with ~ is inside the current workspace. */
+export const address = (path: string) => path.replace(/^~/, `/api/workspaces/${workspace}`);
+
 async function reach(path: string, init?: RequestInit): Promise<Response> {
   try {
-    return await fetch(path, init);
+    return await fetch(address(path), init);
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     throw new ApiError("The service cannot be reached. Check that it is running.");
@@ -28,9 +34,10 @@ export async function get<T>(path: string): Promise<T> {
 }
 
 export async function send<T>(path: string, body?: unknown, method = "POST"): Promise<T> {
-  return (await check(await reach(path, {
+  const response = await check(await reach(path, {
     method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body),
-  }))).json();
+  }));
+  return response.status === 204 ? undefined as T : response.json();
 }
 
 export async function remove(path: string): Promise<void> {
@@ -41,7 +48,7 @@ export const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone |
 
 /** Sends a chat message. Calls `onStep` while the assistant works; ends with the answer or throws. */
 export async function chat(conversation: string, text: string, onStep: (step: string) => void, signal: AbortSignal) {
-  const response = await check(await reach(`/api/conversations/${conversation}/messages`, {
+  const response = await check(await reach(`~/conversations/${conversation}/messages`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, time_zone: timeZone() }), signal,
   }));
   const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();

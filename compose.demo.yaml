@@ -40,6 +40,13 @@ services:
   example-data:  # fills the ERP, moves its dates to next week and connects all three systems; then ends
     image: or-simul:${OR_SIMUL_VERSION:-dev}
     command: ["sh", "-c", "python /demo/seed_erp.py && python /demo/connect.py"]
+    environment:
+      PYTHONPATH: /srv
+      DB_HOST: postgres
+      DB_USER: orsimul_app
+      DB_PASSWORD: ${APP_DB_PASSWORD}
+      SECRET_KEY: ${SECRET_KEY:-}
+      CONNECTOR_URL: http://connectors:8100
     volumes: ["./demo:/demo:ro"]
     depends_on:
       erp: {condition: service_healthy}

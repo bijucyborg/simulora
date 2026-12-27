@@ -2,6 +2,7 @@
 
     backend/.venv/bin/python evals/run.py [name ...]
 
+Signs in with OR_SIMUL_EMAIL and OR_SIMUL_PASSWORD, and uses the first workspace of this person.
 Costs a few cents per run. Each case checks what was put in the scenario, not the wording of the reply.
 """
 from __future__ import annotations
@@ -79,7 +80,7 @@ CASES = {  # name: (messages, check, a plan must have been run)
 
 def ask(client, conversation, text):
     event, steps = None, []
-    with client.stream("POST", f"/api/conversations/{conversation}/messages", json={"text": text}) as response:
+    with client.stream("POST", f"{client.workspace}/conversations/{conversation}/messages", json={"text": text}) as response:
         response.raise_for_status()
         for line in response.iter_lines():
             if line.startswith("event: "):
@@ -95,7 +96,10 @@ def run(name):
     messages, check, planned = CASES[name]
     began = time.monotonic()
     with httpx.Client(base_url=URL, timeout=900) as client:
-        conversation = client.post("/api/conversations").json()["id"]
+        client.post("/api/sign-in", json={"email": os.environ["OR_SIMUL_EMAIL"],
+                                          "password": os.environ["OR_SIMUL_PASSWORD"]}).raise_for_status()
+        client.workspace = f"/api/workspaces/{client.get('/api/session').json()['workspaces'][0]['id']}"
+        conversation = client.post(f"{client.workspace}/conversations").json()["id"]
         problems, steps = [], []
         for text in messages:
             event, data, new = ask(client, conversation, text)
@@ -104,7 +108,7 @@ def run(name):
                 return name, [f"error: {data['text']}"], "", time.monotonic() - began
             if data["unverified_numbers"]:
                 problems.append(f"unverified numbers {data['unverified_numbers']}")
-        scenarios = client.get(f"/api/conversations/{conversation}/scenarios").json()
+        scenarios = client.get(f"{client.workspace}/conversations/{conversation}/scenarios").json()
     try:
         if not check(scenarios, data["text"]):
             problems.append("the scenario is not what was asked for")

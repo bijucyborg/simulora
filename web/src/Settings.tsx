@@ -32,10 +32,10 @@ export function Settings({ model, onSaved }: { model: ModelState | null; onSaved
     setSaid(null);
     try {
       if (kind === "test") {
-        const r = await send<{ ok: boolean; message: string }>("/api/model/test", body);
+        const r = await send<{ ok: boolean; message: string }>("~/model/test", body);
         setSaid({ ok: r.ok, text: r.message });
       } else {
-        await send("/api/model", body, "PUT");
+        await send("~/model", body, "PUT");
         setKey("");
         await onSaved();
         setSaid({ ok: true, text: "Saved. The chat uses this model from now on." });

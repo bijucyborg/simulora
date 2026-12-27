@@ -28,12 +28,12 @@ def checked(pack: str, data: dict) -> dict:
     return scenario.model_dump(mode="json")
 
 
-def create(session, tenant_id: uuid.UUID, conversation_id: uuid.UUID, pack: str, data: dict | None) -> SavedScenario:
+def create(session, workspace_id: uuid.UUID, conversation_id: uuid.UUID, pack: str, data: dict | None) -> SavedScenario:
     """Without data: the planner's demo."""
     if pack not in PACKS:
         raise ScenarioError(f"Choose one of: {', '.join(PACKS)}.")
     data = checked(pack, PACKS[pack].demo().model_dump(mode="json") if data is None else data)
-    new = SavedScenario(id=uuid.uuid4(), tenant_id=tenant_id, conversation_id=conversation_id, pack=pack,
+    new = SavedScenario(id=uuid.uuid4(), workspace_id=workspace_id, conversation_id=conversation_id, pack=pack,
                         name=data["name"][:200], data=data)
     session.add(new)
     return new
@@ -58,14 +58,14 @@ async def change(session, old: SavedScenario, changes: list[Change], new_name: s
     if not (new_name.strip() or planned):
         old.data, old.name = data, name[:200]
         return old, done
-    new = SavedScenario(id=uuid.uuid4(), tenant_id=old.tenant_id, conversation_id=old.conversation_id,
+    new = SavedScenario(id=uuid.uuid4(), workspace_id=old.workspace_id, conversation_id=old.conversation_id,
                         parent_id=old.id, pack=old.pack, name=name[:200], data=data, origin=old.origin)
     session.add(new)
     return new, done
 
 
 def new_run(s: SavedScenario, **kw) -> Run:
-    return Run(id=uuid.uuid4(), tenant_id=s.tenant_id, pack=s.pack, scenario=s.data, scenario_id=s.id, **kw)
+    return Run(id=uuid.uuid4(), workspace_id=s.workspace_id, pack=s.pack, scenario=s.data, scenario_id=s.id, **kw)
 
 
 async def latest_run(session, scenario_id: uuid.UUID) -> Run | None:

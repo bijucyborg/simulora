@@ -1,15 +1,19 @@
-"""Database tables. Every table belongs to a tenant, so hosted versions can separate customers."""
+"""Database tables. An organisation (tenant) holds workspaces; plans, chats and connections belong to one workspace.
+
+Tables with a workspace_id column in WALLED are also protected by the database itself: see migration 0004 and db.py.
+"""
 from __future__ import annotations
 
 import uuid
 from datetime import datetime
 from typing import ClassVar
 
-from sqlalchemy import DateTime, ForeignKey, String, func
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Identity, String, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-DEFAULT_TENANT = uuid.UUID("00000000-0000-0000-0000-000000000001")
+FIRST = uuid.UUID(int=1)  # the organisation of this installation, and its first workspace
+WALLED = ("model_settings", "conversations", "systems", "scenarios", "runs", "activity")
 
 
 class Base(DeclarativeBase):
@@ -20,12 +24,82 @@ class Tenant(Base):
     __tablename__ = "tenants"
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(200))
+    sso: Mapped[dict | None]  # issuer, client_id and the text on the button
+    sso_secret: Mapped[bytes | None]
+
+
+class Workspace(Base):
+    __tablename__ = "workspaces"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), index=True)
+    name: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class User(Base):
+    """Signs in with a password, a company account (issuer and subject), or both."""
+    __tablename__ = "users"
+    __table_args__ = (UniqueConstraint("issuer", "subject"),)
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), index=True)
+    email: Mapped[str | None] = mapped_column(String(254), unique=True)  # lower case; only typed ones, never from SSO
+    name: Mapped[str] = mapped_column(String(100))
+    password: Mapped[str | None]  # an Argon2 hash
+    issuer: Mapped[str | None]
+    subject: Mapped[str | None]
+    owner: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Membership(Base):
+    __tablename__ = "memberships"
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True)
+    role: Mapped[str] = mapped_column(String(20))
+
+
+class SignIn(Base):
+    """A browser that is signed in. Only a hash of its cookie is kept."""
+    __tablename__ = "sign_ins"
+    token: Mapped[bytes] = mapped_column(primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    expires_at: Mapped[datetime]
+
+
+class Link(Base):
+    """A secret that works once: first start, invitation, new password, or a company sign-in under way. Kept as a hash."""
+    __tablename__ = "links"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    kind: Mapped[str] = mapped_column(String(20))
+    token: Mapped[bytes] = mapped_column(unique=True)
+    workspace_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))  # whom it is for
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    data: Mapped[dict] = mapped_column(default=dict)
+    expires_at: Mapped[datetime]
+
+
+class FailedSignIn(Base):
+    __tablename__ = "failed_sign_ins"
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    who: Mapped[bytes] = mapped_column(index=True)  # a hash of the email or network address
+    at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Activity(Base):
+    """Who changed what in a workspace: members, connections and settings."""
+    __tablename__ = "activity"
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
+    who: Mapped[str] = mapped_column(String(100))
+    what: Mapped[str] = mapped_column(String(300))
+    at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
 class ModelSettings(Base):
-    """Which AI model a tenant uses. The key is encrypted and never leaves the service."""
+    """Which AI model a workspace uses. The key is encrypted and never leaves the service."""
     __tablename__ = "model_settings"
-    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), primary_key=True)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True)
     choice: Mapped[dict]
     secret: Mapped[bytes | None]
 
@@ -33,7 +107,7 @@ class ModelSettings(Base):
 class Conversation(Base):
     __tablename__ = "conversations"
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), index=True)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
     title: Mapped[str] = mapped_column(String(200))
     turns: Mapped[int] = mapped_column(default=0)
     history: Mapped[list] = mapped_column(default=list)  # what the model sees
@@ -45,7 +119,7 @@ class System(Base):
     """A connected business system. The password or key is encrypted and never leaves the service."""
     __tablename__ = "systems"
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), index=True)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(100))
     kind: Mapped[str] = mapped_column(String(50))
     settings: Mapped[dict]
@@ -57,7 +131,7 @@ class SavedScenario(Base):
     """Never altered once it has been planned: a change then makes a copy."""
     __tablename__ = "scenarios"
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), index=True)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
     conversation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("conversations.id"), index=True)
     parent_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("scenarios.id"))
     pack: Mapped[str] = mapped_column(String(50))
@@ -71,7 +145,7 @@ class Run(Base):
     """One request to plan a scenario, or to stress-test an earlier plan again (base_run_id)."""
     __tablename__ = "runs"
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), index=True)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
     pack: Mapped[str] = mapped_column(String(50))
     status: Mapped[str] = mapped_column(String(20), default="queued")
     scenario: Mapped[dict]

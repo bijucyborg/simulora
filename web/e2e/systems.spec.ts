@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { expect, type Page, test } from "@playwright/test";
 
 // Needs the example systems: docker compose -f compose.yaml -f compose.demo.yaml up -d --build
+const FIRST = "00000000-0000-0000-0000-000000000001"; // the workspace the examples are connected to
 const shots = process.env.SHOTS;
 const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }); };
 const PLANNED = { timeout: 120_000 };
@@ -10,14 +11,14 @@ const PLANNED = { timeout: 120_000 };
 function stockBlocks(quantity: number) {
   execFileSync("python3", ["-c", `
 import xmlrpc.client as x
-m = x.ServerProxy("http://127.0.0.1:8069/xmlrpc/2/object")
+m = x.ServerProxy("http://127.0.0.1:${process.env.DEMO_ERP_PORT ?? 8069}/xmlrpc/2/object")
 do = lambda *a: m.execute_kw("erp", 2, "admin", *a)
 [q] = do("stock.quant", "search", [[("product_id.default_code", "=", "BLOCKS"), ("location_id.usage", "=", "internal")]])
 do("stock.quant", "write", [[q], {"quantity": ${quantity}}])`]);
 }
 
 test.beforeEach(async ({ request }) => {
-  test.skip((await (await request.get("/api/systems")).json()).length < 3, "the example systems are not connected");
+  test.skip((await (await request.get(`/api/workspaces/${FIRST}/systems`)).json()).length < 3, "the example systems are not connected");
 });
 
 test("shifts from ERP and workforce planner, then read again after a delivery", async ({ page }) => {

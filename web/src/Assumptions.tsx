@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { send } from "./api";
+import { useMe } from "./me";
 import type { Change, Entry, Scenario } from "./types";
 import { dayName, fromInput, toInput, UNIT } from "./units";
 
@@ -46,6 +47,7 @@ function Field({ entry, row, edit, start, days, currency, onEdit }: {
 }
 
 export function Assumptions({ scenario, onPlanned }: { scenario: Scenario; onPlanned: (id: string) => Promise<void> }) {
+  const mayPlan = useMe().can("plan");
   const [edits, setEdits] = useState<Edits>({});
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -62,7 +64,7 @@ export function Assumptions({ scenario, onPlanned }: { scenario: Scenario; onPla
     setProblem("");
     try {
       const changes: Change[] = paths.map((path) => ({ op: "set", path, value: JSON.stringify(edits[path].value) }));
-      const made = await send<{ scenario_id: string }>(`/api/scenarios/${scenario.id}/changes`, { changes });
+      const made = await send<{ scenario_id: string }>(`~/scenarios/${scenario.id}/changes`, { changes });
       setEdits({});
       await onPlanned(made.scenario_id);
     } catch (error) {
@@ -74,8 +76,8 @@ export function Assumptions({ scenario, onPlanned }: { scenario: Scenario; onPla
 
   return (
     <form className="assume" onSubmit={(e) => { e.preventDefault(); if (paths.length && !invalid && !busy) plan(); }}>
-      <p>The plan is built on the values below. Change what is not right, then plan again. {scenario.run && "The current plan stays, so you can compare."}</p>
-      {scenario.assumptions.map((section, i) => (
+      <p>The plan is built on the values below. {mayPlan && "Change what is not right, then plan again. "}{mayPlan && scenario.run && "The current plan stays, so you can compare."}</p>
+      <fieldset disabled={!mayPlan}>{scenario.assumptions.map((section, i) => (
         <details key={section.title} open={i < 2}>
           <summary>{section.title}<small>{section.rows.length}</small></summary>
           {section.help && <p className="quiet">{section.help}</p>}
@@ -85,7 +87,7 @@ export function Assumptions({ scenario, onPlanned }: { scenario: Scenario; onPla
                 days={days} currency={currency} onEdit={edit(e)} />)}</div></div>
           ))}
         </details>
-      ))}
+      ))}</fieldset>
       {(paths.length > 0 || problem) && (
         <div className="save" role="region" aria-label="Changes">
           {problem && <p className="alert" role="alert">{problem}</p>}

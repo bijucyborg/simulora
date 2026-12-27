@@ -23,6 +23,8 @@ dependencies = [
   "sqlalchemy[asyncio]>=2",
   "uvicorn",
   "duckdb>=2.0.1",
+  "argon2-cffi>=25.1.0",
+  "authlib>=1.10.0",
 ]
 
 [dependency-groups]

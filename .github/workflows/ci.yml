@@ -54,6 +54,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       POSTGRES_PASSWORD: ci-only
+      APP_DB_PASSWORD: ci-only-too
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

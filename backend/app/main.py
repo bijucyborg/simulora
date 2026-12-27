@@ -1,45 +1,35 @@
-"""HTTP API. There is no sign-in yet, so it must only be reachable from the same machine."""
+"""HTTP API. Who may use what is declared with each endpoint: see access.py."""
 from __future__ import annotations
 
-import uuid
+import logging
 from contextlib import asynccontextmanager
-from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from alembic.script import ScriptDirectory
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ValidationError
 from sqlalchemy import text
 
-from .chat import router
+from . import auth, chat, plans, sso, systems, workspaces
+from .access import SignedIn, public
+from .auth import offer_setup
 from .config import Settings
 from .db import make_engine, make_sessions
-from .jobs import submit
 from .migrate import alembic_config
-from .models import DEFAULT_TENANT, Run
 from .packs import PACKS
-from .systems import router as systems
-from .workspace import router as workspace
 
+log = logging.getLogger(__name__)
 WEB = Path(__file__).resolve().parent.parent / "web"  # the built interface, in the image
 
 
-class NewRun(BaseModel):
-    pack: str
-    scenario: dict | None = None  # leave out to plan the pack's demo
-
-
-class RunView(BaseModel):
-    id: uuid.UUID
-    pack: str
-    status: str
-    result: dict | None
-    error: str | None
-    created_at: datetime
-    finished_at: datetime | None
-
-    model_config = {"from_attributes": True}
+def _from_elsewhere(request: Request) -> bool:
+    """Browsers say which site a request comes from. Programs do not, but they also have no cookie to misuse."""
+    origin = request.headers.get("origin")
+    if origin is None:
+        return request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none")
+    return urlsplit(origin).netloc not in (request.headers.get("host"), urlsplit(request.app.state.settings.public_url).netloc)
 
 
 def create_app(settings: Settings | None = None, model=None) -> FastAPI:
@@ -49,20 +39,23 @@ def create_app(settings: Settings | None = None, model=None) -> FastAPI:
         app.state.settings, app.state.model = settings or Settings(), model
         engine = make_engine(app.state.settings)
         app.state.engine, app.state.sessions = engine, make_sessions(engine)
+        try:
+            await offer_setup(app.state.sessions)
+        except Exception as error:  # noqa: BLE001 - not reachable or not migrated: /health/ready says so
+            log.warning("The database is not ready: %s", type(error).__name__)
         yield
         await engine.dispose()
 
     app = FastAPI(title="or-simul", lifespan=lifespan)
-    app.include_router(router)
-    app.include_router(workspace)
-    app.include_router(systems)
+    for part in (auth, sso, workspaces, chat, plans, systems):
+        app.include_router(part.router)
     head = ScriptDirectory.from_config(alembic_config()).get_current_head()
 
-    @app.get("/health/live")
+    @app.get("/health/live", dependencies=[public])
     async def live():
         return {"status": "ok"}
 
-    @app.get("/health/ready")
+    @app.get("/health/ready", dependencies=[public])
     async def ready(request: Request):
         try:
             async with request.app.state.engine.connect() as connection:
@@ -75,41 +68,19 @@ def create_app(settings: Settings | None = None, model=None) -> FastAPI:
         return {"status": "ok"}
 
     @app.get("/api/packs")
-    async def packs():
+    async def packs(user: SignedIn):
         return [{"name": name, "title": p.title, "about": p.about, "questions": p.questions} for name, p in PACKS.items()]
-
-    @app.post("/api/runs", status_code=202)
-    async def create_run(body: NewRun, request: Request) -> RunView:
-        pack = PACKS.get(body.pack)
-        if pack is None:
-            raise HTTPException(404, f"There is no planner called '{body.pack}'.")
-        try:
-            scenario = pack.demo() if body.scenario is None else pack.scenario.model_validate(body.scenario)
-        except ValidationError as error:
-            raise HTTPException(422, [f"{'.'.join(map(str, e['loc']))}: {e['msg']}"
-                                      for e in error.errors()]) from None
-        if problems := pack.validate(scenario):
-            raise HTTPException(422, problems)
-        run = Run(tenant_id=DEFAULT_TENANT, pack=body.pack, scenario=scenario.model_dump(mode="json"))
-        async with request.app.state.sessions.begin() as session:
-            await submit(session, run)
-            await session.refresh(run)
-        return RunView.model_validate(run)
-
-    @app.get("/api/runs/{run_id}")
-    async def get_run(run_id: uuid.UUID, request: Request) -> RunView:
-        async with request.app.state.sessions() as session:
-            run = await session.get(Run, run_id)
-        if run is None or run.tenant_id != DEFAULT_TENANT:
-            raise HTTPException(404, "There is no such run.")
-        return RunView.model_validate(run)
 
     if WEB.is_dir():
         app.mount("/", StaticFiles(directory=WEB, html=True))
 
     @app.middleware("http")
     async def headers(request: Request, call_next):
+        if request.method not in ("GET", "HEAD", "OPTIONS") and _from_elsewhere(request):
+            return JSONResponse({"detail": "This request came from another website and was refused."}, 403)
         response = await call_next(request)
+        if request.url.path.startswith("/api/"):
+            response.headers.setdefault("Cache-Control", "no-store")
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
         if not request.url.path.startswith("/docs"):  # the API test page loads its scripts from elsewhere

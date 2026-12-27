@@ -48,11 +48,12 @@ button, .button {
 button:hover, .button:hover { background: var(--surface); border-color: var(--ink); }
 button:active, .button:active { background: var(--line); }
 button[aria-pressed="true"] { background: var(--tape); border-color: var(--ink); }
+fieldset:disabled :is(input, select) { color: var(--ink); background: var(--surface); border-color: var(--line); cursor: default; }
 button:disabled { color: var(--muted); background: var(--surface); border-color: var(--line); cursor: not-allowed; }
 .primary { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 .primary:hover:not(:disabled) { background: oklch(0.34 0 0); }
 .primary:active:not(:disabled) { background: oklch(0.44 0 0); }
-input:not([type="range"], [type="checkbox"]), select, textarea {
+input:not([type="range"], [type="checkbox"], [type="radio"]), select, textarea {
   width: 100%; min-height: 2.5rem; padding: 0.375rem 0.625rem; border: 1px solid var(--control); background: var(--bg);
 }
 input[type="range"], input[type="checkbox"] { accent-color: var(--ink); }
@@ -120,6 +121,37 @@ main > .alert { position: absolute; z-index: 5; top: 1rem; left: 50%; translate:
 .origin summary { padding: 0; font-size: 1rem; font-weight: 500; }
 .origin ul { list-style: disc; padding: 0.5rem 0 0.75rem 1.25rem; max-width: 72ch; }
 
+/* Signing in, members, account */
+.gate { display: grid; align-content: start; justify-items: start; grid-template-rows: none; gap: 1rem; width: 100%; max-width: 30rem; min-height: 100dvh; margin: 0 auto; padding: clamp(1.5rem, 12vh, 8rem) 1.5rem 3rem; }
+.gate .brand { padding: 0; margin-bottom: 1rem; }
+.gate .skeleton { width: 100%; }
+.gate form, .settings details form { display: grid; gap: 1rem; width: 100%; }
+.gate label { display: grid; gap: 0.25rem; font-weight: 600; }
+.gate label > * { font-weight: 400; }
+.plain { border-color: transparent; padding-inline: 0; min-height: 2rem; text-decoration: underline; text-underline-offset: 0.2em; font-weight: 500; }
+.which { padding: 0 0.25rem; font-weight: 600; }
+code { overflow-wrap: anywhere; font-size: 0.9375em; }
+.settings h2 { margin-top: 2rem; }
+.settings h2 + .examples { margin-top: 0.5rem; }
+.settings details { margin-top: 1.5rem; }
+.settings details + details { margin-top: 0; }
+.settings details > * + * { margin-top: 0.75rem; }
+.settings details[open] { padding-bottom: 1.5rem; }
+.settings details form { margin-top: 0.75rem; }
+.members .examples select { width: auto; }
+.members .examples .actions { flex-wrap: wrap; }
+.members form { margin-top: 0.75rem; }
+.roles { display: grid; gap: 0.5rem; }
+.roles legend { font-weight: 600; margin-bottom: 0.25rem; }
+.roles label { display: flex; gap: 0.625rem; align-items: start; }
+.roles input { margin-top: 0.3125rem; accent-color: var(--ink); min-height: 0; width: auto; }
+.roles small { display: block; }
+.once { display: grid; gap: 0.75rem; justify-items: start; margin-top: 1rem; border: 1px solid var(--ink); }
+.log-list li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.5rem 0; border-top: 1px solid var(--line); }
+.log-list small { white-space: nowrap; }
+.spaced { margin-top: 1rem; flex-wrap: wrap; }
+.shared { padding: 0 1.25rem 0.75rem; font-size: 0.875rem; max-width: none; }
+
 /* Chat */
 .chat { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 main[data-split="false"] .chat { width: 100%; max-width: 48rem; margin: 0 auto; }
@@ -141,7 +173,8 @@ main[data-split="true"] .chat { border-right: 1px solid var(--line); }
 .working li[data-now="true"] { color: var(--ink); animation: pulse 1.2s ease-in-out infinite alternate; }
 @keyframes pulse { to { opacity: 0.6; } }
 .composer { display: grid; grid-template-columns: 1fr auto; gap: 0.5rem; align-items: end; }
-.chat .composer { padding: 0.75rem 1.25rem 1.25rem; }
+.chat .composer { padding: 0.75rem 1.25rem 0.5rem; }
+.user small { display: block; }
 .composer textarea { resize: none; field-sizing: content; min-height: 4.5rem; max-height: 14rem; }
 
 /* Plan */

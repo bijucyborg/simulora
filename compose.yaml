@@ -1,8 +1,9 @@
 x-app: &app
   image: or-simul:${OR_SIMUL_VERSION:-dev}
-  environment:
+  environment: &db  # a restricted role: it sees one workspace at a time and cannot change the tables
     DB_HOST: postgres
-    DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    DB_USER: orsimul_app
+    DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env, see .env.example}
 
 services:
   postgres:
@@ -23,6 +24,11 @@ services:
     <<: *app
     build: .
     command: ["python", "-m", "app.migrate"]
+    environment:  # the owner of the database, only for this short job
+      DB_HOST: postgres
+      DB_USER: orsimul
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
     depends_on:
       postgres: {condition: service_healthy}
 
@@ -30,15 +36,15 @@ services:
     <<: *app
     restart: unless-stopped
     environment:  # only this service talks to AI models
-      DB_HOST: postgres
-      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      <<: *db
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:${OR_SIMUL_PORT:-8080}}
       SECRET_KEY: ${SECRET_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       CONNECTOR_URL: http://connectors:8100
     ports:
-      - "127.0.0.1:${OR_SIMUL_PORT:-8080}:8000"  # this machine only: there is no sign-in yet
+      - "127.0.0.1:${OR_SIMUL_PORT:-8080}:8000"  # this machine only: passwords must not travel without https
     depends_on:
       migrate: {condition: service_completed_successfully}
     healthcheck:

@@ -14,7 +14,7 @@ export function Compare({ scenarios, selected }: { scenarios: Scenario[]; select
     let current = true;
     setFound(null);
     setProblem("");
-    get<Comparison>(`/api/compare?first=${first}&second=${second}`)
+    get<Comparison>(`~/compare?first=${first}&second=${second}`)
       .then((c) => current && setFound(c)).catch((e: Error) => current && setProblem(e.message));
     return () => { current = false; };
   }, [first, second, ready]);

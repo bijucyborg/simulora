@@ -15,6 +15,7 @@ from pgqueuer.models import Job
 from .config import Settings
 from .db import make_engine, make_sessions
 from .jobs import RUN_PLAN, run_plan
+from .models import FIRST
 
 ALIVE = Path("/tmp/orsimul-worker-alive")  # touched while the event loop is healthy
 
@@ -29,13 +30,13 @@ async def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     settings = Settings()
     engine = make_engine(settings)
-    sessions = make_sessions(engine)
     connection = await asyncpg.connect(**settings.asyncpg_args())
     queue = PgQueuer(AsyncpgDriver(connection))
 
     @queue.entrypoint(RUN_PLAN, concurrency_limit=1)  # each solve already uses several cores
     async def handle(job: Job) -> None:
-        await run_plan(sessions, uuid.UUID(job.payload.decode()))
+        workspace, _, run = job.payload.decode().rpartition("/")  # jobs queued before there were workspaces have no first part
+        await run_plan(make_sessions(engine, uuid.UUID(workspace) if workspace else FIRST), uuid.UUID(run))
 
     loop = asyncio.get_running_loop()
     for name in (signal.SIGINT, signal.SIGTERM):

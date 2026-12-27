@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { get, send } from "./api";
+import { address, get, send } from "./api";
 import { Assumptions } from "./Assumptions";
 import { Compare } from "./Compare";
 import { LoadView } from "./LoadView";
+import { useMe } from "./me";
 import { Roster } from "./Roster";
 import type { Figure, LoadResult, Scenario, ShiftResult } from "./types";
 import { figureText, madeAt } from "./units";
@@ -31,7 +32,8 @@ function proof(text: string): string {
   return `${remark[0].toUpperCase()}${remark.slice(1)}.`;
 }
 
-export function Workspace({ scenarios, busy, reload }: { scenarios: Scenario[]; busy: boolean; reload: () => Promise<void> }) {
+export function PlanView({ scenarios, busy, reload }: { scenarios: Scenario[]; busy: boolean; reload: () => Promise<void> }) {
+  const mayPlan = useMe().can("plan");
   const [chosen, setChosen] = useState(scenarios.at(-1)!.id);
   const [view, setView] = useState<View>("plan");
   const [results, setResults] = useState<Record<string, ShiftResult | LoadResult>>({});
@@ -53,12 +55,12 @@ export function Workspace({ scenarios, busy, reload }: { scenarios: Scenario[]; 
   const have = !!result;
   useEffect(() => {
     if (!ready || have) return;
-    get<{ result: ShiftResult }>(`/api/runs/${ready}`)
+    get<{ result: ShiftResult }>(`~/runs/${ready}`)
       .then((r) => setResults((all) => ({ ...all, [ready]: r.result })))
       .catch((e: Error) => setProblem(e.message));
   }, [ready, have]);
 
-  const plan = () => send(`/api/scenarios/${s.id}/runs`).then(reload).catch((e: Error) => setProblem(e.message));
+  const plan = () => send(`~/scenarios/${s.id}/runs`).then(reload).catch((e: Error) => setProblem(e.message));
   const says = result && answer(s, result.figures);
   const advice = result?.figures.filter((f) => f.label === "What would help" || f.label === "Missing parts") ?? [];
   return (
@@ -71,7 +73,7 @@ export function Workspace({ scenarios, busy, reload }: { scenarios: Scenario[]; 
         )}
         <div className="title">
           <h1>{s.name}</h1>
-          {ready && <a className="button" href={`/api/runs/${ready}/export.xlsx`} download>Download Excel</a>}
+          {ready && <a className="button" href={address(`~/runs/${ready}/export.xlsx`)} download>Download Excel</a>}
         </div>
         <div className="tabs" role="group" aria-label="View">
           <button aria-pressed={view === "plan"} onClick={() => setView("plan")}>Plan</button>
@@ -83,11 +85,11 @@ export function Workspace({ scenarios, busy, reload }: { scenarios: Scenario[]; 
         <details className="origin">
           <summary>From {s.origin.systems.join(" and ")}, read {madeAt(s.origin.read_at)}</summary>
           <ul>{s.origin.notes.map((n) => <li key={n}>{n}</li>)}</ul>
-          <button disabled={reading} onClick={async () => {
+          {mayPlan && <button disabled={reading} onClick={async () => {
             setReading(true);
-            await send(`/api/scenarios/${s.id}/refresh`).then(reload).catch((e: Error) => setProblem(e.message));
+            await send(`~/scenarios/${s.id}/refresh`).then(reload).catch((e: Error) => setProblem(e.message));
             setReading(false);
-          }}>{reading ? "Reading your systems" : "Read again and make a new version"}</button>
+          }}>{reading ? "Reading your systems" : "Read again and make a new version"}</button>}
         </details>
       )}
       {problem && <p className="alert" role="alert">{problem} <button onClick={() => setProblem("")}>Dismiss</button></p>}
@@ -95,8 +97,8 @@ export function Workspace({ scenarios, busy, reload }: { scenarios: Scenario[]; 
       {view === "plan" && (
         <div className="body">
           {!run && busy && <div role="status"><p>The assistant is working on this version.</p><div className="skeleton tall" /></div>}
-          {!run && !busy && <div className="empty"><p>This version has not been planned yet.</p><button className="primary" onClick={plan}>Make the plan</button></div>}
-          {run?.status === "failed" && <div className="empty"><p>{run.error}</p><button onClick={plan}>Try again</button></div>}
+          {!run && !busy && <div className="empty"><p>This version has not been planned yet.</p>{mayPlan && <button className="primary" onClick={plan}>Make the plan</button>}</div>}
+          {run?.status === "failed" && <div className="empty"><p>{run.error}</p>{mayPlan && <button onClick={plan}>Try again</button>}</div>}
           {run && (run.status === "queued" || run.status === "running" || (ready && !result)) && (
             <div role="status">
               <p><strong>{run.status === "queued" ? "Waiting to start" : "Making the plan"}</strong>. This takes about half a minute.</p>

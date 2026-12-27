@@ -6,14 +6,12 @@ import time
 import uuid
 
 import pytest
-from fastapi.testclient import TestClient
 from openpyxl import load_workbook
 from small import SMALL
 
 from agent.paths import Change, apply
-from app import export, main, workspace
+from app import export, main
 from app import packs as registry
-from app.main import create_app
 from app.packs import PACKS, execute
 
 needs_db = pytest.mark.skipif(not os.environ.get("TEST_DB_PORT"), reason="no TEST_DB_PORT: needs PostgreSQL")
@@ -28,7 +26,7 @@ def small_demo(monkeypatch):
 
 def finished(client, conversation):
     for _ in range(150):
-        found = client.get(f"/api/conversations/{conversation}/scenarios").json()
+        found = client.get(f"~/conversations/{conversation}/scenarios").json()
         if all(s["run"] and s["run"]["status"] in ("succeeded", "failed") for s in found):
             return found
         time.sleep(0.2)
@@ -38,11 +36,11 @@ def finished(client, conversation):
 @needs_db
 @pytest.mark.usefixtures("worker", "small_demo")
 def test_demo_change_compare_and_export(client):
-    made = client.post("/api/demos", json={"pack": "load_planning"}).json()
+    made = client.post("~/demos", json={"pack": "load_planning"}).json()
     [first] = finished(client, made["conversation_id"])
     assert first["run"]["status"] == "succeeded" and first["assumptions"][0]["title"] == "Orders"
 
-    url = f"/api/scenarios/{first['id']}/changes"
+    url = f"~/scenarios/{first['id']}/changes"
     change = {"op": "set", "path": "services[s].cost_cents.20", "value": "200000"}
     second_id = client.post(url, json={"changes": [change]}).json()["scenario_id"]
     first, second = finished(client, made["conversation_id"])
@@ -51,10 +49,10 @@ def test_demo_change_compare_and_export(client):
     third_id = client.post(url.replace(first["id"], second_id), json={"changes": [change]}).json()["scenario_id"]
     assert finished(client, made["conversation_id"])[2]["name"] == "Small (version 3)"
 
-    found = client.get("/api/compare", params={"first": first["id"], "second": third_id}).json()
+    found = client.get("~/compare", params={"first": first["id"], "second": third_id}).json()
     assert next(r for r in found["figures"] if r["figure"] == "Freight cost")["difference"] == "+766.00 EUR"
 
-    file = client.get(f"/api/runs/{first['run']['id']}/export.xlsx")
+    file = client.get(f"~/runs/{first['run']['id']}/export.xlsx")
     assert file.headers["content-disposition"] == 'attachment; filename="Small.xlsx"'
     assert load_workbook(io.BytesIO(file.content)).sheetnames == [
         "Summary", "Departures", "Loading order", "Pallet contents"]
@@ -63,16 +61,16 @@ def test_demo_change_compare_and_export(client):
 @needs_db
 @pytest.mark.usefixtures("worker", "small_demo")
 def test_mistakes_are_explained_and_change_nothing(client):
-    made = client.post("/api/demos", json={"pack": "load_planning"}).json()
+    made = client.post("~/demos", json={"pack": "load_planning"}).json()
     [s] = finished(client, made["conversation_id"])
     for path, value in (("orders[nope].quantity", "5"), ("orders[o].quantity", '"many"'), ("orders[o].quantity", "0")):
-        r = client.post(f"/api/scenarios/{s['id']}/changes", json={"changes": [
+        r = client.post(f"~/scenarios/{s['id']}/changes", json={"changes": [
             {"op": "set", "path": path, "value": value}]})
         assert r.status_code == 422 and isinstance(r.json()["detail"], str)
     assert len(finished(client, made["conversation_id"])) == 1
-    assert client.post("/api/demos", json={"pack": "nope"}).status_code == 404
-    assert client.get("/api/compare", params={"first": s["id"], "second": str(uuid.uuid4())}).status_code == 404
-    assert client.get(f"/api/runs/{uuid.uuid4()}/export.xlsx").status_code == 404
+    assert client.post("~/demos", json={"pack": "nope"}).status_code == 404
+    assert client.get("~/compare", params={"first": s["id"], "second": str(uuid.uuid4())}).status_code == 404
+    assert client.get(f"~/runs/{uuid.uuid4()}/export.xlsx").status_code == 404
 
 
 @pytest.mark.parametrize("name", list(PACKS))
@@ -100,16 +98,12 @@ def test_shift_export_has_no_formulas():
 
 
 @needs_db
-def test_interface_is_served_with_a_content_policy(settings, tmp_path, monkeypatch):
+def test_interface_is_served_with_a_content_policy(signed_app, tmp_path, monkeypatch):
     (tmp_path / "index.html").write_text("<title>or-simul</title>")
     monkeypatch.setattr(main, "WEB", tmp_path)
-    with TestClient(create_app(settings)) as c:
+    with signed_app() as c:
         page = c.get("/")
         assert "or-simul" in page.text and "default-src 'self'" in page.headers["content-security-policy"]
         assert c.get("/api/packs").json()[0]["about"]
         assert c.get("/health/live").status_code == 200
 
-
-def test_routes_do_not_clash():
-    paths = [(m, r.path) for r in workspace.router.routes for m in r.methods]
-    assert len(paths) == len(set(paths))

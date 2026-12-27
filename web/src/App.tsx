@@ -1,22 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Account } from "./Account";
 import { chat, get, send, timeZone } from "./api";
 import { Chat, type Pending } from "./Chat";
+import { Members } from "./Members";
+import { ROLES, useLink, useMe } from "./me";
 import { Settings } from "./Settings";
 import { Start } from "./Start";
 import { Systems } from "./Systems";
 import type { Conversation, Message, ModelState, Pack, PackName, PlanWish, Scenario, System } from "./types";
 import { madeAt } from "./units";
-import { Workspace } from "./Workspace";
+import { PlanView } from "./PlanView";
 
 type Pane = "list" | "chat" | "plan";
+const PAGES = ["settings", "systems", "members", "account"] as const;
+/** Addresses look like #/w/<workspace>/c/<conversation>. */
 const route = () => {
-  const [, page, id] = location.hash.split("/");
-  return page === "settings" || page === "systems" ? { page } as { page: "settings" | "systems" } : page === "c" && id
-    ? { page: "conversation" as const, id } : { page: "start" as const };
+  const [, , , page, id] = location.hash.split("/");
+  const known = PAGES.find((p) => p === page);
+  return known ? { page: known } : page === "c" && id ? { page: "conversation" as const, id } : { page: "start" as const };
 };
 const message = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong.");
 
 export function App() {
+  const me = useMe();
+  const link = useLink();
   const [at, setAt] = useState(route);
   const [packs, setPacks] = useState<Pack[]>([]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -38,15 +45,15 @@ export function App() {
       setProblem(message(error));
     }
   }, []);
-  const loadList = useCallback(async () => setConversations(await get("/api/conversations")), []);
-  const loadModel = useCallback(async () => setModel(await get("/api/model").catch(() => ({ configured: false })) as ModelState), []);
-  const loadSystems = useCallback(async () => setSystems(await get("/api/systems")), []);
+  const loadList = useCallback(async () => setConversations(await get("~/conversations")), []);
+  const loadModel = useCallback(async () => setModel(await get("~/model").catch(() => ({ configured: false })) as ModelState), []);
+  const loadSystems = useCallback(async () => setSystems(await get("~/systems")), []);
   const loadScenarios = useCallback(async (c: string) => {
-    const found = await get<Scenario[]>(`/api/conversations/${c}/scenarios`);
+    const found = await get<Scenario[]>(`~/conversations/${c}/scenarios`);
     setScenarios((all) => ({ ...all, [c]: found }));
   }, []);
   const loadMessages = useCallback(async (c: string) => {
-    const found = await get<{ messages: Message[] }>(`/api/conversations/${c}`);
+    const found = await get<{ messages: Message[] }>(`~/conversations/${c}`);
     setMessages((all) => ({ ...all, [c]: found.messages }));
   }, []);
 
@@ -71,7 +78,7 @@ export function App() {
   }, [working, id, loadScenarios]);
 
   const go = (hash: string, next: Pane = "chat") => {
-    location.hash = hash;
+    location.hash = link(hash);
     setPane(next);
   };
 
@@ -79,7 +86,7 @@ export function App() {
     let target = id;
     try {
       if (!target) {
-        target = (await send<{ id: string }>("/api/conversations")).id;
+        target = (await send<{ id: string }>("~/conversations")).id;
         go(`/c/${target}`);
       }
     } catch (error) {
@@ -100,13 +107,13 @@ export function App() {
   }
 
   const demo = (pack: PackName) => guard(async () => {
-    const made = await send<{ conversation_id: string }>("/api/demos", { pack });
+    const made = await send<{ conversation_id: string }>("~/demos", { pack });
     go(`/c/${made.conversation_id}`, "plan");
     await loadList();
   });
 
   const fromSystems = (wish: PlanWish) => guard(async () => {
-    const made = await send<{ conversation_id: string }>("/api/systems/plan", { ...wish, time_zone: timeZone() });
+    const made = await send<{ conversation_id: string }>("~/systems/plan", { ...wish, time_zone: timeZone() });
     go(`/c/${made.conversation_id}`, "plan");
     await loadList();
   });
@@ -117,26 +124,36 @@ export function App() {
         Skip to content
       </a>
       <nav className="side" aria-label="Conversations">
-        <a className="brand" href="#/" onClick={() => setPane("chat")}><img src="/icon.svg" alt="" width="28" height="28" />or-simul</a>
-        <button className="primary" onClick={() => go("/")}>New plan</button>
+        <a className="brand" href={link("/")} onClick={() => setPane("chat")}><img src="/icon.svg" alt="" width="28" height="28" />or-simul</a>
+        {me.workspaces.length > 1 ? (
+          <label className="which"><span className="hidden">Workspace</span>
+            <select value={me.workspace.id} onChange={(e) => { location.hash = `/w/${e.target.value}/`; }}>
+              {me.workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
+        ) : <p className="which">{me.workspace.name}</p>}
+        {me.can("plan") && <button className="primary" onClick={() => go("/")}>New plan</button>}
         <ul>
           {conversations.map((c) => (
             <li key={c.id}>
-              <a href={`#/c/${c.id}`} aria-current={c.id === id ? "page" : undefined} onClick={() => setPane("chat")}
+              <a href={link(`/c/${c.id}`)} aria-current={c.id === id ? "page" : undefined} onClick={() => setPane("chat")}
                 title={c.title}>{c.title}<small>{madeAt(c.created_at)}</small></a>
             </li>
           ))}
         </ul>
-        <a className="foot" href="#/systems" aria-current={at.page === "systems" ? "page" : undefined}
+        <a className="foot" href={link("/systems")} aria-current={at.page === "systems" ? "page" : undefined}
           onClick={() => setPane("chat")}>
           <strong>Your systems</strong>
           <span>{systems.length === 0 ? "None connected" : `${systems.length} connected`}</span>
         </a>
-        <a className="foot" href="#/settings" aria-current={at.page === "settings" ? "page" : undefined}
-          onClick={() => setPane("chat")}>
-          <strong>AI model</strong>
-          <span>{model === null ? "Checking" : model.configured ? model.choice?.model : "Not set up yet"}</span>
-        </a>
+        {me.can("admin") && <>
+          <a className="foot" href={link("/settings")} aria-current={at.page === "settings" ? "page" : undefined}
+            onClick={() => setPane("chat")}>
+            <strong>AI model</strong>
+            <span>{model === null ? "Checking" : model.configured ? model.choice?.model : "Not set up yet"}</span>
+          </a>
+          <a className="foot" href={link("/members")} aria-current={at.page === "members" ? "page" : undefined}
+            onClick={() => setPane("chat")}><strong>Members</strong><span>Invite people, set roles</span></a></>}
+        <a className="foot" href={link("/account")} aria-current={at.page === "account" ? "page" : undefined}
+          onClick={() => setPane("chat")}><strong>{me.person.name}</strong><span>{ROLES[me.workspace.role][0]}</span></a>
       </nav>
       <div className="panes" role="group" aria-label="Show">
         {(["list", "chat", "plan"] as const).map((p) => (
@@ -146,14 +163,16 @@ export function App() {
       </div>
       <main id="main" tabIndex={-1} data-split={!!(id && scenarios[id]?.length)}>
         {problem && <p className="alert" role="alert">{problem} <button onClick={() => setProblem("")}>Dismiss</button></p>}
-        {at.page === "settings" && <Settings model={model} onSaved={loadModel} />}
+        {at.page === "account" && <Account />}
+        {at.page === "members" && me.can("admin") && <Members />}
+        {at.page === "settings" && me.can("admin") && <Settings model={model} onSaved={loadModel} />}
         {at.page === "systems" && <Systems onChanged={() => guard(loadSystems)} />}
         {at.page === "start" && <Start packs={packs} model={model} systems={systems} onPlan={fromSystems} onAsk={ask} onDemo={demo} />}
         {id && <Chat key={id} messages={messages[id]} pending={pending[id]} model={model} onAsk={ask}
           onStop={() => stops.current[id]?.abort()}
           suggestions={packs.find((p) => p.name === scenarios[id]?.[0]?.pack)?.questions ?? []} />}
         {id && !!scenarios[id]?.length &&
-          <Workspace key={`w${id}`} scenarios={scenarios[id]} busy={!!pending[id]?.busy} reload={() => loadScenarios(id)} />}
+          <PlanView key={`w${id}`} scenarios={scenarios[id]} busy={!!pending[id]?.busy} reload={() => loadScenarios(id)} />}
       </main>
     </div>
   );

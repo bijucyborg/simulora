@@ -23,7 +23,7 @@ async def submit(session: AsyncSession, run: Run) -> None:
     session.add(run)
     await session.flush()
     raw = await (await session.connection()).get_raw_connection()
-    await Queries(AsyncpgDriver(raw.driver_connection)).enqueue(RUN_PLAN, str(run.id).encode())
+    await Queries(AsyncpgDriver(raw.driver_connection)).enqueue(RUN_PLAN, f"{run.workspace_id}/{run.id}".encode())
 
 
 async def run_plan(sessions, run_id: uuid.UUID) -> None:

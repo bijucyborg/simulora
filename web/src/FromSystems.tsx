@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useLink, useMe } from "./me";
 import type { PackName, PlanWish, System } from "./types";
 
 const RECIPES: { pack: PackName; role: System["role"]; title: string; days: number; button: string; about: string }[] = [
@@ -47,13 +48,20 @@ function Row({ recipe, erps, others, onPlan }: {
 }
 
 export function FromSystems({ systems, onPlan }: { systems: System[]; onPlan: (wish: PlanWish) => Promise<void> }) {
+  const { can } = useMe();
+  const link = useLink();
+  const [copied, setCopied] = useState(false);
   const erps = systems.filter((s) => s.role === "erp");
   const possible = RECIPES.map((r) => ({ r, others: systems.filter((s) => s.role === r.role) }))
     .filter((x) => erps.length && x.others.length);
   return (
     <>
       <h2>Plan with your own data</h2>
-      {possible.length === 0 && <p>Connect your ERP and your workforce planner or TMS on the <a href="#/systems">Your systems</a> page.</p>}
+      {possible.length === 0 && (can("connect")
+        ? <p>Connect your ERP and your workforce planner or TMS on the <a href={link("/systems")}>Your systems</a> page.</p>
+        : <div className="note once"><p>Your ERP and your workforce planner or TMS are not connected yet. Ask an Integrator or Admin of this workspace, and send them this link:</p>
+          <button onClick={() => navigator.clipboard.writeText(`${location.origin}/${link("/systems")}`).then(() => setCopied(true)).catch(() => undefined)}>
+            {copied ? "Copied" : "Copy link"}</button></div>)}
       {possible.length > 0 && <ul className="examples own">{possible.map(({ r, others }) =>
         <Row key={r.pack} recipe={r} erps={erps} others={others} onPlan={onPlan} />)}</ul>}
     </>

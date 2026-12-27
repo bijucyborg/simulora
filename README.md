@@ -2,8 +2,8 @@
 
 Describe an operations problem in plain language and get a plan you can trust. Open source, Apache-2.0.
 
-**Status: early development.** Shift planning and load planning work in the browser, with a chat assistant. There is
-**no sign-in** yet, so the service only listens on this machine. An ERP (Odoo) can be connected, and a workforce
+**Status: early development.** Shift planning and load planning work in the browser, with a chat assistant. People sign
+in, and work in workspaces with roles. The service only listens on this machine: see "Hosting". An ERP (Odoo) can be connected, and a workforce
 planner and a TMS through their REST interfaces. Files cannot be uploaded yet.
 
 ## Run it
@@ -11,11 +11,12 @@ planner and a TMS through their REST interfaces. Files cannot be uploaded yet.
 Needs Docker or Podman with Compose.
 
 ```sh
-cp .env.example .env      # then set POSTGRES_PASSWORD (skip if you already have a .env)
+cp .env.example .env      # then set POSTGRES_PASSWORD, APP_DB_PASSWORD and SECRET_KEY (skip if you already have a .env)
 docker compose up -d --build --wait
+docker compose logs api | grep "setup code"
 ```
 
-Open <http://localhost:8080>. The two worked examples need no AI model. Stop with `docker compose down`.
+Open <http://localhost:8080> and create the first account with the setup code. It works once. The two worked examples need no AI model. Stop with `docker compose down`.
 The API can be tried at <http://localhost:8080/docs>.
 
 ### Example with connected systems
@@ -44,6 +45,21 @@ Things to show:
 The dates are always next week. Start `example-data` again to move them:
 `docker compose -f compose.yaml -f compose.demo.yaml up example-data`. Never use this Odoo for real data.
 
+### People, workspaces and roles
+
+Plans, chats, connections and the AI model belong to one workspace. An admin invites people under "Members" with a link
+that works once; no mail server is needed. The same page makes links for forgotten passwords.
+
+| Role | May |
+|---|---|
+| Viewer | See plans and chats, download them |
+| Planner | Also chat, make and change plans, read data from connected systems |
+| Integrator | See plans, connect business systems |
+| Admin | Everything, including members and the AI model |
+
+The first account owns the installation: it can also create workspaces and set up company sign-in (OpenID Connect) under
+its name. If the owner is locked out: `docker compose exec api python -m app.auth reset owner@example.org`.
+
 ### AI model
 
 The chat uses your own model. Set it up under "AI model" in the browser, or put `GEMINI_API_KEY` or
@@ -52,7 +68,15 @@ Only Google's API has been tried live so far.
 
 The model receives your messages and the parts of scenarios and results needed to answer, including names in them.
 
+## Hosting
+
+Put a proxy with https in front, set `PUBLIC_URL` to the https address, and keep the port of the service closed to other
+machines. Passwords and sign-in cookies must not travel without https.
+
 ## Upgrade
+
+Coming from a version without sign-in, first add `APP_DB_PASSWORD` to `.env` (see `.env.example`). Everything you had is
+then in "My workspace", and the log shows a setup code for the first account.
 
 ```sh
 ./scripts/backup.sh       # writes backups/orsimul-<time>.dump
@@ -60,7 +84,8 @@ git pull
 docker compose up -d --build --wait   # migrates the database, then restarts
 ```
 
-To restore a backup into an empty database:
-`docker compose exec -T postgres pg_restore -U orsimul -d orsimul --clean --if-exists < backups/<file>`
+To restore a backup into an empty database, then start the service again so that it gets its rights back:
+`docker compose exec -T postgres pg_restore -U orsimul -d orsimul --clean --if-exists --no-acl < backups/<file>`
+`docker compose up -d --wait`
 
 See `CLAUDE.md` for the development commands.

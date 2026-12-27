@@ -59,12 +59,12 @@ WAIT_SECONDS = 240
 @dataclass
 class Deps:
     sessions: Callable
-    tenant_id: uuid.UUID
+    workspace_id: uuid.UUID
     conversation_id: uuid.UUID
     user_texts: list[str] = field(default_factory=list)  # everything the user wrote, from our own records
     notify: Callable[[str], None] = lambda text: None
     unverified: list[str] = field(default_factory=list)
-    app: Any = None  # sessions and settings, for reading business systems
+    access: Any = None  # the person chatting, for reading business systems with their rights
     time_zone: str = "UTC"
 
 
@@ -89,14 +89,14 @@ def _uuid(text: str) -> uuid.UUID:
 
 async def _scenario(session, deps: Deps, scenario_id: str) -> SavedScenario:
     found = await session.get(SavedScenario, _uuid(scenario_id))
-    if found is None or (found.tenant_id, found.conversation_id) != (deps.tenant_id, deps.conversation_id):
+    if found is None or (found.workspace_id, found.conversation_id) != (deps.workspace_id, deps.conversation_id):
         raise ModelRetry("There is no such scenario in this conversation. Use list_scenarios.")
     return found
 
 
 async def _run(session, deps: Deps, run_id: str) -> Run:
     found = await session.get(Run, _uuid(run_id))
-    if found is None or found.tenant_id != deps.tenant_id or found.scenario_id is None:
+    if found is None or found.workspace_id != deps.workspace_id or found.scenario_id is None:
         raise ModelRetry("There is no such run.")
     await _scenario(session, deps, str(found.scenario_id))
     return found
@@ -127,7 +127,7 @@ async def create_scenario(ctx: Ctx, pack: str, data_json: str = "") -> dict:
     ctx.deps.notify("Setting up the scenario")
     try:
         async with ctx.deps.sessions.begin() as session:
-            new = scenarios.create(session, ctx.deps.tenant_id, ctx.deps.conversation_id, pack, data)
+            new = scenarios.create(session, ctx.deps.workspace_id, ctx.deps.conversation_id, pack, data)
     except scenarios.ScenarioError as error:
         raise ModelRetry(str(error)) from None
     return {"scenario_id": str(new.id), "name": new.name, "demo": not data_json.strip(),
@@ -180,7 +180,7 @@ async def list_systems(ctx: Ctx) -> list[dict]:
     """The business systems that are connected, and what each is used for."""
     async with ctx.deps.sessions() as session:
         return [{"system_id": str(s.id), "name": s.name, "used_as": KINDS[s.kind].role}
-                for s in await systems.all_systems(session)]
+                for s in await systems.all_systems(session, ctx.deps.workspace_id)]
 
 
 @agent.tool
@@ -192,17 +192,17 @@ async def plan_from_systems(ctx: Ctx, pack: str, erp_id: str, other_id: str, sta
         start: First day as YYYY-MM-DD. Empty: next Monday.
         days: Length of the period. 0: the usual length for this planner.
     """
-    if ctx.deps.app is None:
+    if ctx.deps.access is None:
         raise ModelRetry("Business systems are not available here.")
     ctx.deps.notify("Reading your systems")
     try:
         wish = systems.PlanRequest(pack=pack, erp_id=_uuid(erp_id), other_id=_uuid(other_id), start=start or None,
                                    days=days or None, time_zone=ctx.deps.time_zone)
-        data, origin = await systems.gather(ctx.deps.app, wish)
+        data, origin = await systems.gather(ctx.deps.access, wish)
     except (scenarios.ScenarioError, ValidationError) as error:
         raise ModelRetry(str(error)) from None
     async with ctx.deps.sessions.begin() as session:
-        new = systems.scenario_from(pack, data, origin, ctx.deps.conversation_id)
+        new = systems.scenario_from(ctx.deps.workspace_id, pack, data, origin, ctx.deps.conversation_id)
         session.add(new)
     return {"scenario_id": str(new.id), "name": new.name, "notes": origin["notes"],
             "contents": shorten(new.data, items=3)}

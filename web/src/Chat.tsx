@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Composer } from "./Composer";
+import { useLink, useMe } from "./me";
 import type { Message, ModelState } from "./types";
 
 export interface Pending { text: string; steps: string[]; busy: boolean; began: number; problem?: string }
@@ -19,6 +20,8 @@ export function Chat({ messages, pending, model, suggestions, onAsk, onStop }: {
   messages?: Message[]; pending?: Pending; model: ModelState | null; suggestions: string[];
   onAsk: (text: string) => void; onStop: () => void;
 }) {
+  const { can, person } = useMe();
+  const link = useLink();
   const end = useRef<HTMLDivElement>(null);
   const asked = useRef<HTMLElement>(null);
   const waiting = !!pending;
@@ -33,14 +36,14 @@ export function Chat({ messages, pending, model, suggestions, onAsk, onStop }: {
         {messages === undefined && <div className="skeleton" role="status" aria-label="Loading the conversation" />}
         {messages?.length === 0 && !pending && (
           <div className="hint">
-            <h2>Ask about this plan</h2>
-            <p>Ask why it looks this way, or what happens if something changes. A change makes a new version. The plan you see now stays.</p>
-            {!off && <ul>{suggestions.map((q) => <li key={q}><button onClick={() => onAsk(q)}>{q}</button></li>)}</ul>}
+            <h2>{can("plan") ? "Ask about this plan" : "No questions yet"}</h2>
+            {can("plan") && <p>Ask why it looks this way, or what happens if something changes. A change makes a new version. The plan you see now stays.</p>}
+            {!off && can("plan") && <ul>{suggestions.map((q) => <li key={q}><button onClick={() => onAsk(q)}>{q}</button></li>)}</ul>}
           </div>
         )}
         {messages?.map((m, i) => (
           <article key={i} ref={m.role === "user" ? asked : undefined} className={m.role} aria-label={m.role === "user" ? "You" : "Assistant"}>
-            {m.role === "user" ? <p>{m.text}</p> : (
+            {m.role === "user" ? <>{m.by && m.by !== person.name && <small>{m.by}</small>}<p>{m.text}</p></> : (
               <Markdown remarkPlugins={[remarkGfm]} disallowedElements={["img"]} components={{
                 table: ({ node: _, ...props }) => <div className="scroll" tabIndex={0} role="region" aria-label="Table"><table {...props} /></div>,
                 a: ({ node: _, ...props }) => <a {...props} target="_blank" rel="noreferrer" />,
@@ -62,8 +65,10 @@ export function Chat({ messages, pending, model, suggestions, onAsk, onStop }: {
         )}
         <div ref={end} />
       </div>
-      {off ? <p className="note">To ask questions, first <a href="#/settings">set up an AI model</a>.</p>
+      {!can("plan") ? <p className="note">You can read this chat. To ask questions or change the plan, ask an admin for the role Planner.</p>
+        : off ? <p className="note">To ask questions, {can("admin") ? <>first <a href={link("/settings")}>set up an AI model</a></> : "an admin must first set up an AI model"}.</p>
         : <Composer label="Your message" placeholder="What if two people are off sick?" busy={pending?.busy} onAsk={onAsk} onStop={onStop} />}
+      <p className="quiet shared">Everyone in this workspace can read this chat.</p>
     </section>
   );
 }
