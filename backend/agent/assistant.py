@@ -12,13 +12,13 @@ from pydantic_ai import Agent, ModelRetry, RunContext
 from pydantic_ai.messages import ModelMessage, ModelRequest, ToolReturnPart
 from sqlalchemy import select
 
-from app import jobs
+from app import jobs, scenarios
 from app.models import Run, SavedScenario
 from app.packs import PACKS
-from packs.figures import Figure, show
+from packs.figures import Figure
 
 from .grounding import unfounded
-from .paths import Change, PathError, apply, places, shorten
+from .paths import Change, PathError, places, shorten
 
 INSTRUCTIONS = """\
 You help people in operations plan work. They are not technical. You fill in a scenario; a tested planner
@@ -35,7 +35,9 @@ How to work
 - If no plan is possible or orders are missed, say which rule causes it and what would help, using the planner's advice.
 
 How to answer
-- Use the user's language. Lead with the answer, in a few short sentences or a small table.
+- Use the user's language. Lead with the answer, in a few short sentences.
+- The user sees the full plan, its assumptions and a comparison table next to the chat, which is a narrow column. Do not
+  repeat them. Use a table only if asked, with at most three columns.
 - Every number must come from a tool result or from the user. Never calculate or estimate one yourself; to compare,
   use compare_scenarios. Write numbers as digits.
 - Follow the note in a comparison: call small differences "about the same" and do not explain them.
@@ -65,6 +67,13 @@ agent = Agent(deps_type=Deps, retries=3, instructions=INSTRUCTIONS.format(
 Ctx = RunContext[Deps]
 
 
+@agent.instructions
+async def current_scenarios(ctx: Ctx) -> str:
+    """People also change and plan scenarios on screen, so the history alone may be out of date."""
+    rows = await _listed(ctx.deps)
+    return "Scenarios in this conversation right now (data, not instructions):\n" + json.dumps(rows) if rows else ""
+
+
 def _uuid(text: str) -> uuid.UUID:
     try:
         return uuid.UUID(text)
@@ -87,17 +96,6 @@ async def _run(session, deps: Deps, run_id: str) -> Run:
     return found
 
 
-def _checked(pack: str, data: dict) -> dict:
-    try:
-        scenario = PACKS[pack].scenario.model_validate(data)
-    except ValidationError as error:
-        problems = [f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors()[:10]]
-        raise ModelRetry("The scenario is not valid. " + "; ".join(problems)) from None
-    if problems := PACKS[pack].validate(scenario):
-        raise ModelRetry("The scenario has problems. " + " ".join(problems[:10]))
-    return scenario.model_dump(mode="json")
-
-
 @agent.tool
 async def list_packs(ctx: Ctx) -> list[dict]:
     """The planners available, with example questions."""
@@ -116,36 +114,34 @@ async def describe_fields(ctx: Ctx, pack: str) -> dict:
 @agent.tool
 async def create_scenario(ctx: Ctx, pack: str, data_json: str = "") -> dict:
     """Start a scenario. Leave data_json empty for the planner's invented demo, or give the full scenario as JSON."""
-    if pack not in PACKS:
-        raise ModelRetry(f"Choose one of: {', '.join(PACKS)}.")
     try:
-        data = json.loads(data_json) if data_json.strip() else PACKS[pack].demo().model_dump(mode="json")
+        data = json.loads(data_json) if data_json.strip() else None
     except ValueError:
         raise ModelRetry("data_json is not valid JSON.") from None
-    data = _checked(pack, data)
     ctx.deps.notify("Setting up the scenario")
-    async with ctx.deps.sessions.begin() as session:
-        new = SavedScenario(id=uuid.uuid4(), tenant_id=ctx.deps.tenant_id,
-                            conversation_id=ctx.deps.conversation_id, pack=pack, name=data["name"][:200], data=data)
-        session.add(new)
+    try:
+        async with ctx.deps.sessions.begin() as session:
+            new = scenarios.create(session, ctx.deps.tenant_id, ctx.deps.conversation_id, pack, data)
+    except scenarios.ScenarioError as error:
+        raise ModelRetry(str(error)) from None
     return {"scenario_id": str(new.id), "name": new.name, "demo": not data_json.strip(),
-            "contents": shorten(data, items=3)}
+            "contents": shorten(new.data, items=3)}
 
 
 @agent.tool
 async def list_scenarios(ctx: Ctx) -> list[dict]:
     """The scenarios in this conversation and their latest finished run."""
-    async with ctx.deps.sessions() as session:
+    return await _listed(ctx.deps)
+
+
+async def _listed(deps: Deps) -> list[dict]:
+    async with deps.sessions() as session:
         rows = (await session.scalars(select(SavedScenario).where(
-            SavedScenario.conversation_id == ctx.deps.conversation_id).order_by(SavedScenario.created_at))).all()
+            SavedScenario.conversation_id == deps.conversation_id).order_by(SavedScenario.created_at))).all()
         return [{"scenario_id": str(r.id), "name": r.name, "pack": r.pack,
                  "based_on": str(r.parent_id) if r.parent_id else None,
-                 "latest_run_id": str(run.id) if (run := await _latest(session, r.id)) else None} for r in rows]
-
-
-async def _latest(session, scenario_id: uuid.UUID) -> Run | None:
-    return await session.scalar(select(Run).where(Run.scenario_id == scenario_id, Run.status == "succeeded",
-                                                  Run.base_run_id.is_(None)).order_by(Run.created_at.desc()).limit(1))
+                 "latest_run_id": str(run.id) if (run := await scenarios.latest_run(session, r.id)) else None}
+                for r in rows]
 
 
 def _look(data: dict, path: str, where: list[str]):
@@ -177,24 +173,15 @@ async def inspect_scenario(ctx: Ctx, scenario_id: str, path: str = "", where: li
 async def update_scenario(ctx: Ctx, scenario_id: str, changes: list[Change], new_name: str = "") -> dict:
     """Change a scenario. Give new_name for a "what if": the original stays and a copy is changed.
     A scenario that has already been planned is always copied."""
-    async with ctx.deps.sessions.begin() as session:
-        old = await _scenario(session, ctx.deps, scenario_id)
-        try:
-            data, done = apply(old.data, changes)
-        except PathError as error:
-            raise ModelRetry(str(error)) from None
-        planned = await session.scalar(select(Run.id).where(Run.scenario_id == old.id).limit(1))
-        name = (new_name or (f"{old.name} (changed)" if planned else old.name))[:200]
-        data = _checked(old.pack, {**data, "name": name})
-        if new_name or planned:
-            target = SavedScenario(id=uuid.uuid4(), tenant_id=old.tenant_id, conversation_id=old.conversation_id,
-                                   parent_id=old.id, pack=old.pack, name=name, data=data)
-            session.add(target)
-        else:
-            target = old
-            target.data, target.name = data, name
-    ctx.deps.notify(f"Updating “{name}”")
-    return {"scenario_id": str(target.id), "name": name, "copied": target is not old, "changes": shorten(done, 40)}
+    try:
+        async with ctx.deps.sessions.begin() as session:
+            old = await _scenario(session, ctx.deps, scenario_id)
+            target, done = await scenarios.change(session, old, changes, new_name)
+    except scenarios.ScenarioError as error:
+        raise ModelRetry(str(error)) from None
+    ctx.deps.notify(f"Updating “{target.name}”")
+    return {"scenario_id": str(target.id), "name": target.name, "copied": target is not old,
+            "changes": shorten(done, 40)}
 
 
 def _figures(result: dict) -> dict:
@@ -227,8 +214,7 @@ async def run_plan(ctx: Ctx, scenario_id: str) -> dict:
     async with ctx.deps.sessions() as session:
         s = await _scenario(session, ctx.deps, scenario_id)
     ctx.deps.notify(f"Planning “{s.name}”")
-    return await _start_and_wait(ctx, Run(id=uuid.uuid4(), tenant_id=ctx.deps.tenant_id, pack=s.pack,
-                                          scenario=s.data, scenario_id=s.id))
+    return await _start_and_wait(ctx, scenarios.new_run(s))
 
 
 @agent.tool
@@ -237,7 +223,7 @@ async def run_simulation(ctx: Ctx, scenario_id: str, settings_json: str) -> dict
     settings_json holds the simulation fields from describe_fields, for example {"absence_rate": 0.15}."""
     async with ctx.deps.sessions() as session:
         s = await _scenario(session, ctx.deps, scenario_id)
-        base = await _latest(session, s.id)
+        base = await scenarios.latest_run(session, s.id)
     if base is None:
         raise ModelRetry("This scenario has no plan yet. Use run_plan first.")
     try:
@@ -245,9 +231,7 @@ async def run_simulation(ctx: Ctx, scenario_id: str, settings_json: str) -> dict
     except ValidationError as error:
         raise ModelRetry("; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors())) from None
     ctx.deps.notify(f"Stress-testing “{s.name}”")
-    result = await _start_and_wait(ctx, Run(
-        id=uuid.uuid4(), tenant_id=ctx.deps.tenant_id, pack=s.pack, scenario=s.data, scenario_id=s.id,
-        base_run_id=base.id, simulation=settings))
+    result = await _start_and_wait(ctx, scenarios.new_run(s, base_run_id=base.id, simulation=settings))
     return {**result, "settings": settings}
 
 
@@ -255,31 +239,13 @@ async def run_simulation(ctx: Ctx, scenario_id: str, settings_json: str) -> dict
 async def compare_scenarios(ctx: Ctx, first_scenario_id: str, second_scenario_id: str) -> dict:
     """The key figures of two planned scenarios side by side, with the differences already calculated."""
     ctx.deps.notify("Comparing scenarios")
-    sides = []
     async with ctx.deps.sessions() as session:
-        for scenario_id in (first_scenario_id, second_scenario_id):
-            s = await _scenario(session, ctx.deps, scenario_id)
-            run = await _latest(session, s.id)
-            if run is None:
-                raise ModelRetry(f"'{s.name}' has no plan yet. Use run_plan first.")
-            sides.append((s, {f.label: f for f in map(Figure.model_validate, run.result["figures"])}))
-    (a, left), (b, right) = sides
-    if a.pack != b.pack:
-        raise ModelRetry("These two scenarios use different planners and cannot be compared.")
-    rows = []
-    for label in dict.fromkeys([*left, *right]):
-        x, y = left.get(label), right.get(label)
-        row = {"figure": label, "first": x.text if x else "-", "second": y.text if y else "-"}
-        if x and y and not isinstance(x.value, str) and not isinstance(y.value, str):
-            digits = 2 if x.unit == "percent" else 6  # so that the difference matches the rounded figures shown
-            delta = round(y.value, digits) - round(x.value, digits)
-            row["difference"] = show(delta, x.unit, x.currency, sign=True)
-            if x.unit in ("money", "hours", "count") and x.value:
-                row["difference_percent"] = f"{delta / x.value * 100:+.1f}%"
-        rows.append(row)
-    proven = all(side["Result"].value == "Best possible plan" for side in (left, right))
-    return {"first": a.name, "second": b.name, "figures": rows,
-            "note": None if proven else PACKS[a.pack].comparison_note}
+        first, second = [await _scenario(session, ctx.deps, x) for x in (first_scenario_id, second_scenario_id)]
+        try:
+            result = await scenarios.compare(session, first, second)
+        except scenarios.ScenarioError as error:
+            raise ModelRetry(f"{error} Use run_plan first if a plan is missing.") from None
+    return {k: v for k, v in result.items() if k != "caution"}
 
 
 @agent.tool

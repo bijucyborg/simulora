@@ -14,6 +14,7 @@ allowed = [
 [exceptions]
 certifi = { license = "MPL-2.0", reason = "CA certificate bundle, used unmodified" }
 meteorjson = { license = "MPL-2.0", reason = "Required by dlt, used unmodified" }
+"@fontsource-variable/atkinson-hyperlegible-next" = { license = "OFL-1.1", reason = "Interface font. May be bundled and sold with software, not on its own; licence shipped with it" }
 regex = { license = "CNRI-Python", reason = "Permissive historic Python licence, OSI approved" }
 
 # Packages whose metadata lacks a usable licence, checked by a person.

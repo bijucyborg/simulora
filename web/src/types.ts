@@ -1,0 +1,71 @@
+export type Kind =
+  | "count" | "money" | "percent" | "minutes" | "length" | "weight" | "day" | "days" | "moment" | "toggle" | "text";
+
+export interface Entry {
+  label: string;
+  path: string;
+  kind: Kind;
+  value: unknown;
+  min: number | null;
+  max: number | null;
+}
+export interface Section { title: string; help: string; rows: { label: string; entries: Entry[] }[] }
+export interface Pack { name: PackName; title: string; about: string; questions: string[] }
+export type PackName = "load_planning" | "shift_planning";
+export type RunStatus = "queued" | "running" | "succeeded" | "failed";
+
+interface Named { id: string; name: string }
+export interface ShiftData {
+  name: string; start_date: string; days: number; currency: string;
+  shifts: (Named & { start_minute: number; duration_minutes: number; break_minutes: number })[];
+  stations: (Named & { seats: number })[];
+  workers: Named[];
+  kits: Named[];
+  orders: { id: string; kit_id: string }[];
+}
+export interface LoadData {
+  name: string; start_date: string; currency: string;
+  cartons: Named[];
+  containers: (Named & { length_mm: number; width_mm: number; height_mm: number })[];
+  services: (Named & { mode: "truck" | "rail" | "vessel"; departs_minute: number; arrives_minute: number })[];
+  pallet: { length_mm: number; width_mm: number; deck_height_mm: number };
+}
+interface ScenarioBase {
+  id: string; name: string; parent_id: string | null; assumptions: Section[]; caution: string;
+  run: { id: string; status: RunStatus; error: string | null } | null;
+}
+export type Scenario = ScenarioBase & (
+  { pack: "shift_planning"; data: ShiftData } | { pack: "load_planning"; data: LoadData });
+
+export interface Figure { label: string; value: number | string; unit: string; currency: string }
+export interface ShiftResult {
+  plan: {
+    status: string; unmet_units: number;
+    assignments: { worker_id: string; day: number; shift_id: string; station_id: string }[];
+  };
+  reliability: {
+    order_on_time: Record<string, number>;
+    stations: { station_id: string; busy_share: number }[];
+  } | null;
+  figures: Figure[];
+}
+export interface Box { carton_id: string; x: number; y: number; z: number; length_mm: number; width_mm: number; height_mm: number }
+export interface Pallet { id: string; boxes: Box[]; height_mm: number; weight_g: number }
+export interface Placement { pallet_id: string; x: number; y: number; z: number; length_mm: number; width_mm: number }
+export interface Container { id: string; type_id: string; service_id: string; placements: Placement[] }
+export interface LoadResult {
+  plan: { status: string; pallets: Pallet[]; containers: Container[]; unshipped: { pallet_id: string; reason: string }[] };
+  reliability: { container_on_time: Record<string, number> } | null;
+  figures: Figure[];
+}
+export interface Message { role: "user" | "assistant"; text: string; unverified_numbers?: string[] }
+export interface Conversation { id: string; title: string; created_at: string }
+export interface Comparison {
+  first: string; second: string; caution: string | null;
+  figures: { figure: string; first: string; second: string; difference?: string; difference_percent?: string }[];
+}
+export interface ModelChoice {
+  provider: string; model: string; endpoint?: string; region?: string; project?: string;
+}
+export interface ModelState { configured: boolean; choice?: ModelChoice; has_key?: boolean }
+export interface Change { op: "set"; path: string; value: string }

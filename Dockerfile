@@ -1,4 +1,11 @@
-# One image for the API, the worker and the migration job.
+# One image for the API (with the interface), the worker and the migration job.
+FROM --platform=$BUILDPLATFORM node:22-slim AS web
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY web ./
+RUN npm run build
+
 FROM python:3.12-slim
 COPY --from=ghcr.io/astral-sh/uv:0.8 /uv /usr/local/bin/uv
 WORKDIR /srv
@@ -10,6 +17,7 @@ COPY backend/migrations migrations
 COPY backend/packs packs
 COPY backend/sim sim
 COPY LICENSE NOTICE ./
+COPY --from=web /web/dist web
 ENV PATH=/srv/.venv/bin:$PATH PYTHONUNBUFFERED=1
 RUN useradd --system --uid 10001 orsimul
 USER orsimul

@@ -1,0 +1,45 @@
+from __future__ import annotations
+
+from ..fields import Entry, Row, Section
+from .schema import Scenario
+
+
+def clock(minute: int) -> str:
+    return f"{minute // 60 % 24:02d}:{minute % 60:02d}"
+
+
+def assumptions(s: Scenario) -> list[Section]:
+    kits = {k.id: k.name for k in s.kits}
+    stations = {x.id: x.name for x in s.stations}
+    r = s.rules
+    return [
+        Section(title="Orders", rows=[Row(label=f"{kits[o.kit_id]} ({o.id})", entries=[
+            Entry(label="Kits", path=f"orders[{o.id}].quantity", kind="count", value=o.quantity, min=1),
+            Entry(label="Finished by the end of", path=f"orders[{o.id}].due_day", kind="day", value=o.due_day),
+        ]) for o in s.orders]),
+        Section(title="Rules", rows=[
+            Row(label="Rest between two shifts", entries=[
+                Entry(label="At least", path="rules.min_rest_minutes", kind="minutes", value=r.min_rest_minutes, min=0)]),
+            Row(label="Working days per week", entries=[
+                Entry(label="At most", path="rules.max_days_per_week", kind="count", value=r.max_days_per_week, min=0,
+                      max=7)]),
+            Row(label="Spare time for delays", entries=[
+                Entry(label="On top of the expected work", path="rules.slack_percent", kind="percent",
+                      value=r.slack_percent, min=0, max=100)]),
+        ]),
+        Section(title="Stations", rows=[Row(label=x.name, entries=[
+            Entry(label="Places", path=f"stations[{x.id}].seats", kind="count", value=x.seats, min=0)])
+            for x in s.stations]),
+        Section(title="Shifts", rows=[Row(label=x.name, entries=[
+            Entry(label="", kind="text", value=f"{clock(x.start_minute)} to "
+                                               f"{clock(x.start_minute + x.duration_minutes)}, "
+                                               f"{x.break_minutes} minutes break")]) for x in s.shifts]),
+        Section(title="People", help="Mark the days someone cannot work.", rows=[Row(label=w.name, entries=[
+            Entry(label="Away", path=f"workers[{w.id}].unavailable_days", kind="days", value=w.unavailable_days),
+            Entry(label="Hours per week", path=f"workers[{w.id}].max_weekly_minutes", kind="minutes",
+                  value=w.max_weekly_minutes, min=0),
+            Entry(label="Cost per hour", path=f"workers[{w.id}].hourly_cost_cents", kind="money",
+                  value=w.hourly_cost_cents, min=0),
+            Entry(label="Can work at", kind="text", value=", ".join(stations.get(k, k) for k in w.skills)),
+        ]) for w in s.workers]),
+    ]

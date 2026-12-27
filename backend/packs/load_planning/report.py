@@ -9,6 +9,8 @@ from .simulate import Reliability
 COMPARISON_NOTE = ("On-time chances come from a limited number of simulated runs. Do not present differences below "
                    "10 percentage points as an effect of the change.")
 
+CAUTION = "On-time chances come from 200 simulated runs. Differences below 10 points mean little."
+
 
 def figures(s: Scenario, plan: Plan, reliability: Reliability | None) -> list[Figure]:
     services = {x.id: x for x in s.services}

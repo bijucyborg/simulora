@@ -4,9 +4,11 @@ from __future__ import annotations
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime
+from pathlib import Path
 
 from alembic.script import ScriptDirectory
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import text
 
@@ -17,6 +19,9 @@ from .jobs import submit
 from .migrate import alembic_config
 from .models import DEFAULT_TENANT, Run
 from .packs import PACKS
+from .workspace import router as workspace
+
+WEB = Path(__file__).resolve().parent.parent / "web"  # the built interface, in the image
 
 
 class NewRun(BaseModel):
@@ -48,6 +53,7 @@ def create_app(settings: Settings | None = None, model=None) -> FastAPI:
 
     app = FastAPI(title="or-simul", lifespan=lifespan)
     app.include_router(router)
+    app.include_router(workspace)
     head = ScriptDirectory.from_config(alembic_config()).get_current_head()
 
     @app.get("/health/live")
@@ -68,7 +74,7 @@ def create_app(settings: Settings | None = None, model=None) -> FastAPI:
 
     @app.get("/api/packs")
     async def packs():
-        return [{"name": name, "title": p.title, "questions": p.questions} for name, p in PACKS.items()]
+        return [{"name": name, "title": p.title, "about": p.about, "questions": p.questions} for name, p in PACKS.items()]
 
     @app.post("/api/runs", status_code=202)
     async def create_run(body: NewRun, request: Request) -> RunView:
@@ -95,5 +101,19 @@ def create_app(settings: Settings | None = None, model=None) -> FastAPI:
         if run is None or run.tenant_id != DEFAULT_TENANT:
             raise HTTPException(404, "There is no such run.")
         return RunView.model_validate(run)
+
+    if WEB.is_dir():
+        app.mount("/", StaticFiles(directory=WEB, html=True))
+
+    @app.middleware("http")
+    async def headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        if not request.url.path.startswith("/docs"):  # the API test page loads its scripts from elsewhere
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
+                "object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+        return response
 
     return app

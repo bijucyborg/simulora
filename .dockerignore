@@ -6,6 +6,10 @@
 !backend/migrations
 !backend/packs
 !backend/sim
+!web
+web/node_modules
+web/dist
+web/test-results
 !LICENSE
 !NOTICE
 **/__pycache__

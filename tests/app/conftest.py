@@ -8,7 +8,9 @@ from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
+from app import jobs
 from app.config import Settings
+from app.db import make_sessions
 from app.main import create_app
 from app.migrate import migrate
 
@@ -45,3 +47,22 @@ def settings():
 def client(settings):
     with TestClient(create_app(settings)) as c:
         yield c
+
+
+@pytest.fixture
+def worker(monkeypatch):
+    """Runs a plan as soon as it is queued, instead of a separate process."""
+    tasks = []
+
+    async def submit(session, run):
+        session.add(run)
+
+        sessions = make_sessions(session.bind)
+        run_id = run.id
+
+        async def later():
+            await asyncio.sleep(0.3)  # after the commit
+            await jobs.run_plan(sessions, run_id)
+        tasks.append(asyncio.create_task(later()))
+
+    monkeypatch.setattr(jobs, "submit", submit)

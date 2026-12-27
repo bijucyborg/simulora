@@ -20,7 +20,7 @@ Chat-first, open-source planning (OR-Tools) and simulation (SimPy). Apache-2.0.
 - Test: `.venv/bin/python -m pytest -q -n 2`
 - Database tests run only when a PostgreSQL is given: `TEST_DB_PORT` and `TEST_DB_PASSWORD` (user `orsimul`).
 - Lint: `.venv/bin/ruff check . ../tests ../scripts`
-- Licences: `uv sync --no-dev && .venv/bin/python ../scripts/check_licenses.py --python --npm ../connectors/package-lock.json`
+- Licences: `uv sync --no-dev && .venv/bin/python ../scripts/check_licenses.py --python --npm ../connectors/package-lock.json ../web/package-lock.json`
 
 ## Service (`backend/app/`)
 
@@ -28,6 +28,18 @@ Chat-first, open-source planning (OR-Tools) and simulation (SimPy). Apache-2.0.
 - No sign-in yet; the API port is bound to 127.0.0.1. Keep it so until login exists.
 - A run and its queue entry are written in one transaction (`jobs.submit`). Schema changes need an Alembic migration;
   a test compares the models with the migrations.
+
+- `scenarios.py` changes, plans and compares scenarios for both the assistant and the interface. Keep them on one path.
+
+## Interface (`web/`)
+
+- React, TypeScript and Vite. `PRODUCT.md` says who it is for. The Dockerfile builds it and the API serves it.
+- Develop: `npm run dev` (port 5173, uses the running stack). Check: `npm test`, `npm run build`, and `npm run e2e`
+  against the running stack. The browser tests need Chrome, and leave demo conversations behind in its database.
+- Editable fields come from each pack's `assumptions.py`; `units.ts` converts units. A test checks every path.
+- Figures must read the same in chat and on screen: `units.ts` rounds a half to the even number, as Python does.
+- An effect must not return the result of `scrollIntoView`: newer Chrome returns a promise there and React crashes.
+- Colours in `colours.ts` are in a validated order for colour-blind readers. Do not reorder or add to them.
 
 ## Assistant (`backend/agent/`)
 

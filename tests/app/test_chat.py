@@ -7,25 +7,12 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
 from pydantic_ai.models.function import FunctionModel
+from small import SMALL
 
-from app import jobs
-from app.db import make_sessions
 from app.main import create_app
-from packs.load_planning import schema
 
-pytestmark = pytest.mark.skipif(not os.environ.get("TEST_DB_PORT"), reason="no TEST_DB_PORT: needs PostgreSQL")
-
-SMALL = schema.Scenario.model_validate({
-    "name": "Small", "start_date": "2027-01-04",
-    "cartons": [{"id": "b", "name": "Box", "length_mm": 400, "width_mm": 400, "height_mm": 250, "weight_g": 10000,
-                 "max_load_on_top_g": 100000}],
-    "orders": [{"id": "o", "carton_id": "b", "quantity": 24, "destination_id": "d", "due_minute": 4000}],
-    "containers": [{"id": "20", "name": "20 ft", "length_mm": 5898, "width_mm": 2352, "height_mm": 2393,
-                    "max_payload_g": 28000000}],
-    "services": [{"id": "s", "name": "Tuesday truck", "mode": "truck", "destination_id": "d", "departs_minute": 2000,
-                  "arrives_minute": 3000, "capacity_containers": 5, "cost_cents": {"20": 123400}}],
-}).model_dump(mode="json")
-
+pytestmark = [pytest.mark.usefixtures("worker"),
+              pytest.mark.skipif(not os.environ.get("TEST_DB_PORT"), reason="no TEST_DB_PORT: needs PostgreSQL")]
 
 class Script:
     """Plays one step per model request. A step sees the results so far and returns a reply or a tool call."""
@@ -42,25 +29,6 @@ class Script:
         step = self.steps.pop(0)
         step = step(self.results) if callable(step) else step
         return ModelResponse(parts=[TextPart(step) if isinstance(step, str) else ToolCallPart(*step)])
-
-
-@pytest.fixture(autouse=True)
-def worker(monkeypatch):
-    """Runs a plan as soon as it is queued, instead of a separate process."""
-    tasks = []
-
-    async def submit(session, run):
-        session.add(run)
-
-        sessions = make_sessions(session.bind)
-        run_id = run.id
-
-        async def later():
-            await asyncio.sleep(0.3)  # after the commit
-            await jobs.run_plan(sessions, run_id)
-        tasks.append(asyncio.create_task(later()))
-
-    monkeypatch.setattr(jobs, "submit", submit)
 
 
 def chat(settings, script, text="Hello", conversation=None):
@@ -96,7 +64,7 @@ def test_plan_what_if_and_compare(settings):
     cost = next(r for r in comparison["figures"] if r["figure"] == "Freight cost")
     assert (cost["difference"], cost["difference_percent"]) == ("+1,234.00 EUR", "+100.0%")
     assert pallets[0]["weight_g"] == 265_000 and simulation["settings"]["runs"] == 50
-    assert [s["name"] for s in saved["scenarios"]] == ["Small", "Small (changed)"]
+    assert [s["name"] for s in saved["scenarios"]] == ["Small", "Small (version 2)"]
     assert saved["title"] == "Plan it" and [m["role"] for m in saved["messages"]] == ["user", "assistant"]
 
 

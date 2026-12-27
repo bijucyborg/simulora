@@ -26,4 +26,29 @@ jobs:
       - run: .venv/bin/ruff check . ../tests ../scripts
       - run: .venv/bin/python -m pytest -q -n 2
       - run: uv sync --frozen --no-dev
-      - run: .venv/bin/python ../scripts/check_licenses.py --python --npm ../connectors/package-lock.json
+      - run: .venv/bin/python ../scripts/check_licenses.py --python --npm ../connectors/package-lock.json ../web/package-lock.json
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npm run build
+  end-to-end:
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_PASSWORD: ci-only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: docker compose up -d --build --wait api worker
+      - run: npm ci --ignore-scripts
+        working-directory: web
+      - run: npx playwright test
+        working-directory: web

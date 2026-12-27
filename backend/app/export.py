@@ -1,0 +1,83 @@
+"""Excel files of a plan."""
+from __future__ import annotations
+
+import io
+from collections import Counter
+from datetime import date, datetime, timedelta
+
+from openpyxl import Workbook
+from openpyxl.styles import Font
+from openpyxl.utils import get_column_letter
+
+from packs.figures import Figure
+
+
+def _sheet(book: Workbook, title: str, header: list[str], rows: list[list]) -> None:
+    sheet = book.create_sheet(title)
+    for r, row in enumerate([header, *rows], 1):
+        for c, value in enumerate(row, 1):
+            cell = sheet.cell(r, c, value)
+            if isinstance(value, str):
+                cell.data_type = "s"  # never a formula, even if a name starts with "="
+            if r == 1:
+                cell.font = Font(bold=True)
+    sheet.freeze_panes = "A2"
+    for c in range(1, len(header) + 1):
+        longest = max(len(str(row[c - 1])) for row in [header, *rows])
+        sheet.column_dimensions[get_column_letter(c)].width = min(60, longest + 3)
+
+
+def _shift(book: Workbook, s: dict, plan: dict) -> None:
+    first = date.fromisoformat(s["start_date"])
+    people = {w["id"]: w["name"] for w in s["workers"]}
+    stations = {x["id"]: x["name"] for x in s["stations"]}
+    shifts = {x["id"]: x for x in s["shifts"]}
+    kits = {k["id"]: k["name"] for k in s["kits"]}
+    order = {x["id"]: i for i, x in enumerate(s["shifts"])}
+    work = sorted(plan["assignments"], key=lambda a: (a["day"], order[a["shift_id"]], people[a["worker_id"]]))
+    _sheet(book, "Roster", ["Date", "Shift", "Person", "Station", "Paid hours"], [
+        [first + timedelta(a["day"]), shifts[a["shift_id"]]["name"], people[a["worker_id"]],
+         stations[a["station_id"]],
+         (shifts[a["shift_id"]]["duration_minutes"] - shifts[a["shift_id"]]["break_minutes"]) / 60] for a in work])
+    _sheet(book, "Work", ["Date", "Shift", "Station", "Kit", "Units"], [
+        [first + timedelta(p["day"]), shifts[p["shift_id"]]["name"], stations[p["station_id"]], kits[p["kit_id"]],
+         p["units"]] for p in sorted(plan["production"], key=lambda p: (p["day"], order[p["shift_id"]]))])
+    due = {o["id"]: o for o in s["orders"]}
+    _sheet(book, "Orders", ["Order", "Kit", "Due", "Ordered", "Finished in time"], [
+        [o["order_id"], kits[due[o["order_id"]]["kit_id"]], first + timedelta(due[o["order_id"]]["due_day"]),
+         o["ordered"], o["completed"]] for o in plan["orders"]])
+
+
+def _load(book: Workbook, s: dict, plan: dict) -> None:
+    start = datetime.fromisoformat(s["start_date"])
+    types = {t["id"]: t["name"] for t in s["containers"]}
+    services = {x["id"]: x for x in s["services"]}
+    cartons = {c["id"]: c["name"] for c in s["cartons"]}
+    pallets = {p["id"]: p for p in plan["pallets"]}
+    _sheet(book, "Departures", ["Container", "Type", "Departure", "Leaves", "Arrives", "Pallets", "Weight kg",
+                                f"Price {s['currency']}"], [
+        [c["id"], types[c["type_id"]], x["name"], start + timedelta(minutes=x["departs_minute"]),
+         start + timedelta(minutes=x["arrives_minute"]), len(c["placements"]),
+         sum(pallets[q["pallet_id"]]["weight_g"] for q in c["placements"]) / 1000,
+         x["cost_cents"][c["type_id"]] / 100] for c in plan["containers"] for x in [services[c["service_id"]]]])
+    _sheet(book, "Loading order", ["Container", "Step", "Pallet", "From the front cm", "From the left cm",
+                                   "Stands on another", "Height cm", "Weight kg"], [
+        [c["id"], i, q["pallet_id"], q["x"] / 10, q["y"] / 10, "yes" if q["z"] else "no",
+         pallets[q["pallet_id"]]["height_mm"] / 10, pallets[q["pallet_id"]]["weight_g"] / 1000]
+        for c in plan["containers"] for i, q in enumerate(c["placements"], 1)])
+    _sheet(book, "Pallet contents", ["Pallet", "Order", "Carton", "Cartons"], [
+        [p["id"], order, cartons[carton], n] for p in plan["pallets"]
+        for (order, carton), n in Counter((b["order_id"], b["carton_id"]) for b in p["boxes"]).items()])
+    if plan["unshipped"]:
+        _sheet(book, "Not shipped", ["Pallet", "Reason"], [[u["pallet_id"], u["reason"]] for u in plan["unshipped"]])
+
+
+def workbook(pack: str, scenario: dict, result: dict) -> bytes:
+    book = Workbook()
+    book.remove(book.active)
+    _sheet(book, "Summary", ["Figure", "Value"], [["Scenario", scenario["name"]], *(
+        [f.label, f.text] for f in map(Figure.model_validate, result["figures"]))])
+    (_shift if pack == "shift_planning" else _load)(book, scenario, result["plan"])
+    out = io.BytesIO()
+    book.save(out)
+    return out.getvalue()

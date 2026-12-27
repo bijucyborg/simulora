@@ -1,0 +1,145 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { chat, get, send } from "./api";
+import { Chat, type Pending } from "./Chat";
+import { Settings } from "./Settings";
+import { Start } from "./Start";
+import type { Conversation, Message, ModelState, Pack, PackName, Scenario } from "./types";
+import { madeAt } from "./units";
+import { Workspace } from "./Workspace";
+
+type Pane = "list" | "chat" | "plan";
+const route = () => {
+  const [, page, id] = location.hash.split("/");
+  return page === "settings" ? { page: "settings" as const } : page === "c" && id
+    ? { page: "conversation" as const, id } : { page: "start" as const };
+};
+const message = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong.");
+
+export function App() {
+  const [at, setAt] = useState(route);
+  const [packs, setPacks] = useState<Pack[]>([]);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [model, setModel] = useState<ModelState | null>(null);
+  const [problem, setProblem] = useState("");
+  const [pane, setPane] = useState<Pane>("chat");
+  const [messages, setMessages] = useState<Record<string, Message[]>>({});
+  const [scenarios, setScenarios] = useState<Record<string, Scenario[]>>({});
+  const [pending, setPending] = useState<Record<string, Pending>>({});
+  const stops = useRef<Record<string, AbortController>>({});
+  const id = at.page === "conversation" ? at.id : null;
+
+  const guard = useCallback(async (work: () => Promise<unknown>) => {
+    try {
+      await work();
+      setProblem("");
+    } catch (error) {
+      setProblem(message(error));
+    }
+  }, []);
+  const loadList = useCallback(async () => setConversations(await get("/api/conversations")), []);
+  const loadModel = useCallback(async () => setModel(await get("/api/model").catch(() => ({ configured: false })) as ModelState), []);
+  const loadScenarios = useCallback(async (c: string) => {
+    const found = await get<Scenario[]>(`/api/conversations/${c}/scenarios`);
+    setScenarios((all) => ({ ...all, [c]: found }));
+  }, []);
+  const loadMessages = useCallback(async (c: string) => {
+    const found = await get<{ messages: Message[] }>(`/api/conversations/${c}`);
+    setMessages((all) => ({ ...all, [c]: found.messages }));
+  }, []);
+
+  useEffect(() => {
+    const follow = () => setAt(route());
+    addEventListener("hashchange", follow);
+    guard(async () => Promise.all([get<Pack[]>("/api/packs").then(setPacks), loadList(), loadModel()]));
+    return () => removeEventListener("hashchange", follow);
+  }, [guard, loadList, loadModel]);
+
+  useEffect(() => {
+    if (id) guard(() => Promise.all([loadMessages(id), loadScenarios(id)]));
+  }, [id, guard, loadMessages, loadScenarios]);
+
+  // Follow plans that are being made, and whatever the assistant changes while it works.
+  const working = id !== null && (!!pending[id]?.busy
+    || !!scenarios[id]?.some((s) => s.run && ["queued", "running"].includes(s.run.status)));
+  useEffect(() => {
+    if (!working || !id) return;
+    const timer = setInterval(() => loadScenarios(id).catch(() => undefined), 2000);
+    return () => clearInterval(timer);
+  }, [working, id, loadScenarios]);
+
+  const go = (hash: string, next: Pane = "chat") => {
+    location.hash = hash;
+    setPane(next);
+  };
+
+  async function ask(text: string) {
+    let target = id;
+    try {
+      if (!target) {
+        target = (await send<{ id: string }>("/api/conversations")).id;
+        go(`/c/${target}`);
+      }
+    } catch (error) {
+      return setProblem(message(error));
+    }
+    const c = target;
+    const stop = (stops.current[c] = new AbortController());
+    const update = (change: (p: Pending) => Pending) => setPending((all) => ({ ...all, [c]: change(all[c]) }));
+    setPending((all) => ({ ...all, [c]: { text, steps: [], busy: true, began: Date.now() } }));
+    try {
+      await chat(c, text, (step) => update((p) => ({ ...p, steps: [...p.steps, step] })), stop.signal);
+      await Promise.all([loadMessages(c), loadScenarios(c), loadList()]);
+      setPending(({ [c]: _, ...rest }) => rest);
+    } catch (error) {
+      update((p) => ({ ...p, busy: false, problem: stop.signal.aborted ? "Stopped." : message(error) }));
+      loadScenarios(c).catch(() => undefined);
+    }
+  }
+
+  const demo = (pack: PackName) => guard(async () => {
+    const made = await send<{ conversation_id: string }>("/api/demos", { pack });
+    go(`/c/${made.conversation_id}`, "plan");
+    await loadList();
+  });
+
+  return (
+    <div className="app" data-pane={pane}>
+      <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById("main")?.focus(); }}>
+        Skip to content
+      </a>
+      <nav className="side" aria-label="Conversations">
+        <a className="brand" href="#/" onClick={() => setPane("chat")}><img src="/icon.svg" alt="" width="28" height="28" />or-simul</a>
+        <button className="primary" onClick={() => go("/")}>New plan</button>
+        <ul>
+          {conversations.map((c) => (
+            <li key={c.id}>
+              <a href={`#/c/${c.id}`} aria-current={c.id === id ? "page" : undefined} onClick={() => setPane("chat")}
+                title={c.title}>{c.title}<small>{madeAt(c.created_at)}</small></a>
+            </li>
+          ))}
+        </ul>
+        <a className="foot" href="#/settings" aria-current={at.page === "settings" ? "page" : undefined}
+          onClick={() => setPane("chat")}>
+          <strong>AI model</strong>
+          <span>{model === null ? "Checking" : model.configured ? model.choice?.model : "Not set up yet"}</span>
+        </a>
+      </nav>
+      <div className="panes" role="group" aria-label="Show">
+        {(["list", "chat", "plan"] as const).map((p) => (
+          <button key={p} aria-pressed={pane === p} disabled={p === "plan" && !(id && scenarios[id]?.length)}
+            onClick={() => setPane(p)}>{{ list: "All plans", chat: "Chat", plan: "Plan" }[p]}</button>
+        ))}
+      </div>
+      <main id="main" tabIndex={-1} data-split={!!(id && scenarios[id]?.length)}>
+        {problem && <p className="alert" role="alert">{problem} <button onClick={() => setProblem("")}>Dismiss</button></p>}
+        {at.page === "settings" && <Settings model={model} onSaved={loadModel} />}
+        {at.page === "start" && <Start packs={packs} model={model} onAsk={ask} onDemo={demo} />}
+        {id && <Chat key={id} messages={messages[id]} pending={pending[id]} model={model} onAsk={ask}
+          onStop={() => stops.current[id]?.abort()}
+          suggestions={packs.find((p) => p.name === scenarios[id]?.[0]?.pack)?.questions ?? []} />}
+        {id && !!scenarios[id]?.length &&
+          <Workspace key={`w${id}`} scenarios={scenarios[id]} busy={!!pending[id]?.busy} reload={() => loadScenarios(id)} />}
+      </main>
+    </div>
+  );
+}

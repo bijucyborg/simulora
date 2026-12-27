@@ -144,16 +144,6 @@ async def get_conversation(conversation_id: uuid.UUID, request: Request) -> dict
             {"id": s.id, "name": s.name, "pack": s.pack, "parent_id": s.parent_id} for s in scenarios]}
 
 
-@router.get("/conversations/{conversation_id}/scenarios")
-async def get_scenarios(conversation_id: uuid.UUID, request: Request) -> list[dict]:
-    """The scenarios with all their data, oldest first."""
-    async with request.app.state.sessions() as session:
-        await _conversation(session, conversation_id)
-        rows = await session.scalars(select(SavedScenario).where(
-            SavedScenario.conversation_id == conversation_id).order_by(SavedScenario.created_at))
-        return [{"id": s.id, "name": s.name, "pack": s.pack, "parent_id": s.parent_id, "data": s.data} for s in rows]
-
-
 @router.post("/conversations/{conversation_id}/messages")
 async def send(conversation_id: uuid.UUID, body: UserMessage, request: Request) -> StreamingResponse:
     """Server-sent events: `progress` while working, then one `answer` or `error`."""

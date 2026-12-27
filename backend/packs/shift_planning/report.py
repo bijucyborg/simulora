@@ -12,6 +12,9 @@ COMPARISON_NOTE = ("The planner stops at a good plan, so the same scenario plann
                    "cost and 40 percentage points in on-time chances. Do not present smaller differences as an effect "
                    "of the change; say that the plans are too close to tell apart on that point.")
 
+CAUTION = ("On-time chances are a rough guide: planning the same week again can move them by up to 40 points, "
+           "and costs by about 3%. Smaller differences may be chance.")
+
 
 def figures(s: Scenario, plan: Plan, reliability: Reliability | None) -> list[Figure]:
     minutes = {x.id: x.work_minutes for x in s.shifts}
