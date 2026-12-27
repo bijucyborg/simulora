@@ -1,0 +1,22 @@
+"""Settings, all from environment variables."""
+from __future__ import annotations
+
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings
+from sqlalchemy import URL
+
+
+class Settings(BaseSettings):
+    db_host: str = "127.0.0.1"
+    db_port: int = 5432
+    db_user: str = "orsimul"
+    db_password: SecretStr = SecretStr("")
+    db_name: str = "orsimul"
+
+    def url(self, driver: str = "postgresql+asyncpg") -> URL:
+        return URL.create(driver, username=self.db_user, password=self.db_password.get_secret_value() or None,
+                          host=self.db_host, port=self.db_port, database=self.db_name)
+
+    def asyncpg_args(self) -> dict:
+        return {"host": self.db_host, "port": self.db_port, "user": self.db_user,
+                "password": self.db_password.get_secret_value() or None, "database": self.db_name}

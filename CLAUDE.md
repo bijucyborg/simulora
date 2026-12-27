@@ -18,8 +18,16 @@ Chat-first, open-source planning (OR-Tools) and simulation (SimPy). Apache-2.0.
 
 - Set up: `uv sync` (prebuilt wheels only)
 - Test: `.venv/bin/python -m pytest -q -n 2`
+- Database tests run only when a PostgreSQL is given: `TEST_DB_PORT` and `TEST_DB_PASSWORD` (user `orsimul`).
 - Lint: `.venv/bin/ruff check . ../tests ../scripts`
 - Licences: `uv sync --no-dev && .venv/bin/python ../scripts/check_licenses.py --python --npm ../connectors/package-lock.json`
+
+## Service (`backend/app/`)
+
+- `compose.yaml`: postgres, migrate (one-shot), api, worker. The connector service is not in it yet.
+- No sign-in yet; the API port is bound to 127.0.0.1. Keep it so until login exists.
+- A run and its queue entry are written in one transaction (`jobs.submit`). Schema changes need an Alembic migration;
+  a test compares the models with the migrations.
 
 ## Load planning limits
 
