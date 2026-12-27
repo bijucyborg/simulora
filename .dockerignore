@@ -3,6 +3,7 @@
 !backend/uv.lock
 !backend/agent
 !backend/app
+!backend/data
 !backend/migrations
 !backend/packs
 !backend/sim

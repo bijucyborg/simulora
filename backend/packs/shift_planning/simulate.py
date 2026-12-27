@@ -15,6 +15,8 @@ from sim.process import Job, Staff, run
 
 from .schema import Model, Plan, Scenario
 
+PART = "part:"  # keeps part ids apart from kit ids
+
 
 class Settings(Model):
     runs: int = Field(default=200, ge=1, le=5000)
@@ -61,7 +63,8 @@ def _jobs(s: Scenario, plan: Plan, batch: int) -> tuple[dict[str, list[str]], li
             jobs.append(Job(
                 id=f"{order_id}/{kit_id}/{len(jobs)}", priority=due,
                 route=tuple((x.station_id, x.minutes_per_unit * units) for x in kit.steps),
-                needs=tuple((c.kit_id, c.quantity * units) for c in kit.components),
+                needs=(*((c.kit_id, c.quantity * units) for c in kit.components),
+                       *((PART + n.material_id, n.quantity * units) for n in kit.materials)),
                 yields=((kit_id, units),) if as_part else ()))
             if not as_part:
                 by_order[order_id].append(jobs[-1].id)
@@ -77,6 +80,8 @@ def simulate(s: Scenario, plan: Plan, settings: Settings | None = None) -> Relia
     settings = settings or Settings()
     shifts = {x.id: x for x in s.shifts}
     by_order, jobs, stock = _jobs(s, plan, settings.batch_size)
+    stock |= {PART + m.id: m.on_hand for m in s.materials}
+    arrivals = [(r.day * 1440, PART + m.id, r.quantity) for m in s.materials for r in m.receipts]
     staff = []
     for a in plan.assignments:
         shift = shifts[a.shift_id]
@@ -92,7 +97,7 @@ def simulate(s: Scenario, plan: Plan, settings: Settings | None = None) -> Relia
     for i in range(settings.runs):
         rng = random.Random(f"{settings.seed}/{i}")
         present = [p for p in staff if rng.random() >= settings.absence_rate]
-        result = run(jobs, present, rng=rng, variability=settings.variability, stock=stock)
+        result = run(jobs, present, rng=rng, variability=settings.variability, stock=stock, arrivals=arrivals)
         on_time = [o for o, ids in by_order.items()
                    if all(result.finished.get(j, math.inf) <= deadline[o] for j in ids)]
         hits.update(on_time)

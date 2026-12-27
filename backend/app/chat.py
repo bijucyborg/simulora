@@ -34,6 +34,7 @@ class ModelInput(BaseModel):
 
 class UserMessage(BaseModel):
     text: str = Field(min_length=1, max_length=20_000)
+    time_zone: str = Field(default="UTC", max_length=60, description="Where the user is, such as Europe/Vienna")
 
 
 def _environment_model(settings: Settings) -> tuple[ModelChoice, SecretStr] | None:
@@ -160,7 +161,7 @@ async def send(conversation_id: uuid.UUID, body: UserMessage, request: Request) 
         model = state.model or make_model(*found)
     except Exception as error:  # noqa: BLE001 - for example no cloud identity on this machine
         raise HTTPException(409, explain_error(error)) from None
-    return StreamingResponse(_turn(state.sessions, conversation, body.text, model), media_type="text/event-stream",
+    return StreamingResponse(_turn(state, conversation, body, model), media_type="text/event-stream",
                              headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 
@@ -168,9 +169,11 @@ def _event(name: str, **data) -> str:
     return f"event: {name}\ndata: {json.dumps(data)}\n\n"
 
 
-async def _turn(sessions, c: Conversation, text: str, model):
+async def _turn(state, c: Conversation, body: UserMessage, model):
+    sessions, text = state.sessions, body.text
     steps: asyncio.Queue[str] = asyncio.Queue()
-    deps = Deps(sessions=sessions, tenant_id=c.tenant_id, conversation_id=c.id, notify=steps.put_nowait,
+    deps = Deps(sessions=sessions, tenant_id=c.tenant_id, conversation_id=c.id, notify=steps.put_nowait, app=state,
+                time_zone=body.time_zone,
                 user_texts=[*(m["text"] for m in c.messages if m["role"] == "user"), text])
     history = ModelMessagesTypeAdapter.validate_python(c.history)
     task = asyncio.create_task(asyncio.wait_for(agent.run(

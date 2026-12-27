@@ -48,11 +48,30 @@ class Component(Model):
     quantity: int = Field(gt=0)
 
 
+class Receipt(Model):
+    day: int = Field(ge=0, description="Usable from the first shift of this day")
+    quantity: int = Field(gt=0)
+
+
+class Material(Model):
+    """A purchased part. Kits can only be started while there is enough of it."""
+    id: str
+    name: str
+    on_hand: int = Field(ge=0, description="In the warehouse when the plan starts")
+    receipts: list[Receipt] = Field(default_factory=list, description="Deliveries expected during the plan")
+
+
+class MaterialNeed(Model):
+    material_id: str
+    quantity: int = Field(gt=0, description="Used for one kit, taken at its first station")
+
+
 class Kit(Model):
     id: str
     name: str
     steps: list[Step] = Field(min_length=1, description="Stations in the order they are visited")
     components: list[Component] = Field(default_factory=list, description="Other kits packed inside this one")
+    materials: list[MaterialNeed] = Field(default_factory=list, description="Purchased parts; empty: not limited")
     initial_stock: int = Field(default=0, ge=0)
 
 
@@ -81,6 +100,7 @@ class Scenario(Model):
     stations: list[Station] = Field(min_length=1)
     workers: list[Worker] = Field(min_length=1)
     kits: list[Kit] = Field(min_length=1)
+    materials: list[Material] = Field(default_factory=list, description="Stock of purchased parts, if it matters")
     orders: list[Order] = Field(min_length=1)
     rules: Rules = Field(default_factory=Rules)
 

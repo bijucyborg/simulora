@@ -41,6 +41,18 @@ class Conversation(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class System(Base):
+    """A connected business system. The password or key is encrypted and never leaves the service."""
+    __tablename__ = "systems"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), index=True)
+    name: Mapped[str] = mapped_column(String(100))
+    kind: Mapped[str] = mapped_column(String(50))
+    settings: Mapped[dict]
+    secret: Mapped[bytes]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
 class SavedScenario(Base):
     """Never altered once it has been planned: a change then makes a copy."""
     __tablename__ = "scenarios"
@@ -51,6 +63,7 @@ class SavedScenario(Base):
     pack: Mapped[str] = mapped_column(String(50))
     name: Mapped[str] = mapped_column(String(200))
     data: Mapped[dict]
+    origin: Mapped[dict | None]  # the systems the data was read from, when, and what was left out
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 

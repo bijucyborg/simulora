@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import timedelta
+
 from ..fields import Entry, Row, Section
 from .schema import Scenario
 
@@ -27,6 +29,11 @@ def assumptions(s: Scenario) -> list[Section]:
                 Entry(label="On top of the expected work", path="rules.slack_percent", kind="percent",
                       value=r.slack_percent, min=0, max=100)]),
         ]),
+        *([Section(title="Parts in stock", rows=[Row(label=m.name, entries=[
+            Entry(label="In stock", path=f"materials[{m.id}].on_hand", kind="count", value=m.on_hand, min=0),
+            Entry(label="Deliveries expected", kind="text", value=", ".join(
+                f"{r.quantity:,} on {s.start_date + timedelta(r.day):%A}" for r in m.receipts) or "None"),
+        ]) for m in s.materials])] if s.materials else []),
         Section(title="Stations", rows=[Row(label=x.name, entries=[
             Entry(label="Places", path=f"stations[{x.id}].seats", kind="count", value=x.seats, min=0)])
             for x in s.stations]),

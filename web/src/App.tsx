@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { chat, get, send } from "./api";
+import { chat, get, send, timeZone } from "./api";
 import { Chat, type Pending } from "./Chat";
 import { Settings } from "./Settings";
 import { Start } from "./Start";
-import type { Conversation, Message, ModelState, Pack, PackName, Scenario } from "./types";
+import { Systems } from "./Systems";
+import type { Conversation, Message, ModelState, Pack, PackName, PlanWish, Scenario, System } from "./types";
 import { madeAt } from "./units";
 import { Workspace } from "./Workspace";
 
 type Pane = "list" | "chat" | "plan";
 const route = () => {
   const [, page, id] = location.hash.split("/");
-  return page === "settings" ? { page: "settings" as const } : page === "c" && id
+  return page === "settings" || page === "systems" ? { page } as { page: "settings" | "systems" } : page === "c" && id
     ? { page: "conversation" as const, id } : { page: "start" as const };
 };
 const message = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong.");
@@ -20,6 +21,7 @@ export function App() {
   const [packs, setPacks] = useState<Pack[]>([]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [model, setModel] = useState<ModelState | null>(null);
+  const [systems, setSystems] = useState<System[]>([]);
   const [problem, setProblem] = useState("");
   const [pane, setPane] = useState<Pane>("chat");
   const [messages, setMessages] = useState<Record<string, Message[]>>({});
@@ -38,6 +40,7 @@ export function App() {
   }, []);
   const loadList = useCallback(async () => setConversations(await get("/api/conversations")), []);
   const loadModel = useCallback(async () => setModel(await get("/api/model").catch(() => ({ configured: false })) as ModelState), []);
+  const loadSystems = useCallback(async () => setSystems(await get("/api/systems")), []);
   const loadScenarios = useCallback(async (c: string) => {
     const found = await get<Scenario[]>(`/api/conversations/${c}/scenarios`);
     setScenarios((all) => ({ ...all, [c]: found }));
@@ -50,9 +53,9 @@ export function App() {
   useEffect(() => {
     const follow = () => setAt(route());
     addEventListener("hashchange", follow);
-    guard(async () => Promise.all([get<Pack[]>("/api/packs").then(setPacks), loadList(), loadModel()]));
+    guard(async () => Promise.all([get<Pack[]>("/api/packs").then(setPacks), loadList(), loadModel(), loadSystems()]));
     return () => removeEventListener("hashchange", follow);
-  }, [guard, loadList, loadModel]);
+  }, [guard, loadList, loadModel, loadSystems]);
 
   useEffect(() => {
     if (id) guard(() => Promise.all([loadMessages(id), loadScenarios(id)]));
@@ -102,6 +105,12 @@ export function App() {
     await loadList();
   });
 
+  const fromSystems = (wish: PlanWish) => guard(async () => {
+    const made = await send<{ conversation_id: string }>("/api/systems/plan", { ...wish, time_zone: timeZone() });
+    go(`/c/${made.conversation_id}`, "plan");
+    await loadList();
+  });
+
   return (
     <div className="app" data-pane={pane}>
       <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById("main")?.focus(); }}>
@@ -118,6 +127,11 @@ export function App() {
             </li>
           ))}
         </ul>
+        <a className="foot" href="#/systems" aria-current={at.page === "systems" ? "page" : undefined}
+          onClick={() => setPane("chat")}>
+          <strong>Your systems</strong>
+          <span>{systems.length === 0 ? "None connected" : `${systems.length} connected`}</span>
+        </a>
         <a className="foot" href="#/settings" aria-current={at.page === "settings" ? "page" : undefined}
           onClick={() => setPane("chat")}>
           <strong>AI model</strong>
@@ -133,7 +147,8 @@ export function App() {
       <main id="main" tabIndex={-1} data-split={!!(id && scenarios[id]?.length)}>
         {problem && <p className="alert" role="alert">{problem} <button onClick={() => setProblem("")}>Dismiss</button></p>}
         {at.page === "settings" && <Settings model={model} onSaved={loadModel} />}
-        {at.page === "start" && <Start packs={packs} model={model} onAsk={ask} onDemo={demo} />}
+        {at.page === "systems" && <Systems onChanged={() => guard(loadSystems)} />}
+        {at.page === "start" && <Start packs={packs} model={model} systems={systems} onPlan={fromSystems} onAsk={ask} onDemo={demo} />}
         {id && <Chat key={id} messages={messages[id]} pending={pending[id]} model={model} onAsk={ask}
           onStop={() => stops.current[id]?.abort()}
           suggestions={packs.find((p) => p.name === scenarios[id]?.[0]?.pack)?.questions ?? []} />}

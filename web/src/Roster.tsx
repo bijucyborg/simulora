@@ -13,6 +13,10 @@ export function Roster({ data, result }: { data: ShiftData; result: ShiftResult 
   const { assignments } = result.plan;
   const hours = (worker: string) => assignments.filter((a) => a.worker_id === worker)
     .reduce((sum, a) => sum + shift.get(a.shift_id)!.duration_minutes - shift.get(a.shift_id)!.break_minutes, 0) / 60;
+  const partly = (id: string) => {
+    const o = result.plan.orders.find((x) => x.order_id === id);
+    return o && o.completed < o.ordered ? ` (only ${o.completed} of ${o.ordered})` : "";
+  };
   const swatch = (id: string) => <i className="swatch" style={{ background: colourOf(stationIds, id) }} />;
   return (
     <>
@@ -52,7 +56,7 @@ export function Roster({ data, result }: { data: ShiftData; result: ShiftResult 
       {result.reliability && (
         <div className="pair">
           <Bars title="Chance that each order is on time" rows={Object.entries(result.reliability.order_on_time)
-            .map(([id, share]) => ({ share, label: `${id}, ${kit.get(data.orders.find((o) => o.id === id)?.kit_id ?? "") ?? ""}` }))} />
+            .map(([id, share]) => ({ share, label: `${id}, ${kit.get(data.orders.find((o) => o.id === id)?.kit_id ?? "") ?? ""}${partly(id)}` }))} />
           <Bars title="How busy each station is" rows={result.reliability.stations
             .map((s) => ({ share: s.busy_share, label: data.stations.find((x) => x.id === s.station_id)?.name ?? s.station_id }))} />
         </div>

@@ -19,6 +19,7 @@ from .jobs import submit
 from .migrate import alembic_config
 from .models import DEFAULT_TENANT, Run
 from .packs import PACKS
+from .systems import router as systems
 from .workspace import router as workspace
 
 WEB = Path(__file__).resolve().parent.parent / "web"  # the built interface, in the image
@@ -54,6 +55,7 @@ def create_app(settings: Settings | None = None, model=None) -> FastAPI:
     app = FastAPI(title="or-simul", lifespan=lifespan)
     app.include_router(router)
     app.include_router(workspace)
+    app.include_router(systems)
     head = ScriptDirectory.from_config(alembic_config()).get_current_head()
 
     @app.get("/health/live")

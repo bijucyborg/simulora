@@ -19,12 +19,12 @@ Chat-first, open-source planning (OR-Tools) and simulation (SimPy). Apache-2.0.
 - Set up: `uv sync` (prebuilt wheels only)
 - Test: `.venv/bin/python -m pytest -q -n 2`
 - Database tests run only when a PostgreSQL is given: `TEST_DB_PORT` and `TEST_DB_PASSWORD` (user `orsimul`).
-- Lint: `.venv/bin/ruff check . ../tests ../scripts`
+- Lint: `.venv/bin/ruff check . ../tests ../scripts ../demo`
 - Licences: `uv sync --no-dev && .venv/bin/python ../scripts/check_licenses.py --python --npm ../connectors/package-lock.json --npm ../web/package-lock.json`
 
 ## Service (`backend/app/`)
 
-- `compose.yaml`: postgres, migrate (one-shot), api, worker. The connector service is not in it yet.
+- `compose.yaml`: postgres, migrate (one-shot), api, worker, connectors. `compose.demo.yaml` adds the example systems.
 - No sign-in yet; the API port is bound to 127.0.0.1. Keep it so until login exists.
 - A run and its queue entry are written in one transaction (`jobs.submit`). Schema changes need an Alembic migration;
   a test compares the models with the migrations.
@@ -52,6 +52,20 @@ Chat-first, open-source planning (OR-Tools) and simulation (SimPy). Apache-2.0.
   provider or address (`app/chat.py`, `_key_for`).
 - Live check against the running stack: `backend/.venv/bin/python evals/run.py [case ...]`. It costs a few cents and
   checks the scenarios only, so read the answers too. Only Gemini has been tried live.
+
+## Business systems (`backend/data/`, `connectors/src/`, `demo/`)
+
+- `connectors/src/odoo.js` lists the only data sets that can be read. It passes on errors as a few fixed words.
+- `sources.py`: kinds of systems, reading, field mapping for REST systems. `convert.py`: records to scenarios, no network.
+- Every record left out, changed or assumed must be mentioned in the notes. Do not map fields that are not needed, such
+  as the reason for an absence.
+- A stored password is only used for the same address, database and user (`app/systems.py`, `_complete`).
+- Links between systems: ERP work centre code = work area code; ERP contact reference = TMS destination code.
+- `demo/systems.py` stands in for a workforce planner and a TMS. Always say so when showing it. Only Odoo 18 with a
+  password has been run for this; the path for API keys (Odoo 19) is written but not tested here.
+- Purchased parts are taken when a kit is started. `shortages.py` gives the exact number missing.
+- The load plan does not know that the shift plan may finish fewer kits.
+- Tests use `tests/data/*.json`, recorded from the example. `web/e2e/systems.spec.ts` needs the example running.
 
 ## Shift planning noise (top open issue)
 

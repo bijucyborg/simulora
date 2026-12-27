@@ -42,7 +42,7 @@ async def _view(session, s: SavedScenario) -> dict:
                                  .order_by(Run.created_at.desc()).limit(1))
     run = runs.first()
     return {"id": s.id, "name": s.name, "pack": s.pack, "parent_id": s.parent_id, "data": s.data,
-            "assumptions": pack.assumptions(pack.scenario.model_validate(s.data)), "caution": pack.caution,
+            "assumptions": pack.assumptions(pack.scenario.model_validate(s.data)), "caution": pack.caution, "origin": s.origin,
             "run": {"id": run.id, "status": run.status, "error": run.error} if run else None}
 
 

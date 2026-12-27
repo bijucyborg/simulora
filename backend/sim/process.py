@@ -8,6 +8,7 @@ import itertools
 import math
 import random
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 import simpy
@@ -41,8 +42,9 @@ class Outcome:
 
 
 def run(jobs: list[Job], staff: list[Staff], *, rng: random.Random, variability: float = 0,
-        stock: dict[str, int] | None = None, until: float | None = None) -> Outcome:
-    """Simulate once. `variability` is the spread of work times relative to their average."""
+        stock: dict[str, int] | None = None, arrivals: Sequence[tuple[float, str, int]] = (), until: float | None = None) -> Outcome:
+    """Simulate once. `variability` is the spread of work times relative to their average.
+    `arrivals` are deliveries into stock: time, item, quantity."""
     env = simpy.Environment()
     end = until if until is not None else max((s.end for s in staff), default=0)
     stations = {st for j in jobs for st, _ in j.route} | {s.station for s in staff}
@@ -105,6 +107,13 @@ def run(jobs: list[Job], staff: list[Staff], *, rng: random.Random, variability:
                 for item, quantity in job.yields:
                     yield pool[item].put(quantity)
 
+    def deliver(at: float, item: str, quantity: int):
+        yield env.timeout(at)
+        yield pool[item].put(quantity)
+
+    for at, item, quantity in arrivals:
+        if item in pool:
+            env.process(deliver(at, item, quantity))
     for job in sorted(jobs, key=lambda j: (j.priority, j.release)):
         env.process(start(job))
     for person in staff:

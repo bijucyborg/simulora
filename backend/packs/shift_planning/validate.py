@@ -9,7 +9,7 @@ from .schema import Scenario
 def validate(s: Scenario) -> list[str]:
     problems: list[str] = []
     for label, items in (("shift", s.shifts), ("station", s.stations), ("worker", s.workers),
-                         ("kit", s.kits), ("order", s.orders)):
+                         ("kit", s.kits), ("part", s.materials), ("order", s.orders)):
         for item_id, n in Counter(i.id for i in items).items():
             if n > 1:
                 problems.append(f"The {label} id '{item_id}' is used {n} times. Each needs its own id.")
@@ -40,6 +40,18 @@ def validate(s: Scenario) -> list[str]:
                 problems.append(f"{k.name} contains '{part}', which is not a known kit.")
             if listed.count(part) > 1:
                 problems.append(f"{k.name} lists '{part}' more than once. Use one line with the total quantity.")
+    parts = {m.id for m in s.materials}
+    for k in s.kits:
+        needed = [n.material_id for n in k.materials]
+        for part in dict.fromkeys(needed):
+            if part not in parts:
+                problems.append(f"{k.name} needs the part '{part}', which is not in the stock list.")
+            if needed.count(part) > 1:
+                problems.append(f"{k.name} lists the part '{part}' more than once. Use one line with the total.")
+    for part in s.materials:
+        for r in part.receipts:
+            if r.day >= s.days:
+                problems.append(f"A delivery of {part.name} is on day {r.day + 1}, after the {s.days}-day plan ends.")
     for o in s.orders:
         if o.kit_id not in kits:
             problems.append(f"Order {o.id} asks for '{o.kit_id}', which is not a known kit.")

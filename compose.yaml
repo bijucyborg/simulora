@@ -36,12 +36,22 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      CONNECTOR_URL: http://connectors:8100
     ports:
       - "127.0.0.1:${OR_SIMUL_PORT:-8080}:8000"  # this machine only: there is no sign-in yet
     depends_on:
       migrate: {condition: service_completed_successfully}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health/ready')"]
+      interval: 10s
+      retries: 6
+
+  connectors:  # reads business systems; not reachable from outside this network
+    image: or-simul-connectors:${OR_SIMUL_VERSION:-dev}
+    build: connectors
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8100/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 10s
       retries: 6
 

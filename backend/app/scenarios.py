@@ -59,7 +59,7 @@ async def change(session, old: SavedScenario, changes: list[Change], new_name: s
         old.data, old.name = data, name[:200]
         return old, done
     new = SavedScenario(id=uuid.uuid4(), tenant_id=old.tenant_id, conversation_id=old.conversation_id,
-                        parent_id=old.id, pack=old.pack, name=name[:200], data=data)
+                        parent_id=old.id, pack=old.pack, name=name[:200], data=data, origin=old.origin)
     session.add(new)
     return new, done
 

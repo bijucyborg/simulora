@@ -33,10 +33,16 @@ export async function send<T>(path: string, body?: unknown, method = "POST"): Pr
   }))).json();
 }
 
+export async function remove(path: string): Promise<void> {
+  await check(await reach(path, { method: "DELETE" }));
+}
+
+export const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+
 /** Sends a chat message. Calls `onStep` while the assistant works; ends with the answer or throws. */
 export async function chat(conversation: string, text: string, onStep: (step: string) => void, signal: AbortSignal) {
   const response = await check(await reach(`/api/conversations/${conversation}/messages`, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }), signal,
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, time_zone: timeZone() }), signal,
   }));
   const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
   let rest = "";

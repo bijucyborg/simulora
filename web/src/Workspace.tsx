@@ -5,10 +5,11 @@ import { Compare } from "./Compare";
 import { LoadView } from "./LoadView";
 import { Roster } from "./Roster";
 import type { Figure, LoadResult, Scenario, ShiftResult } from "./types";
-import { figureText } from "./units";
+import { figureText, madeAt } from "./units";
 
 const MAIN = {
-  shift_planning: ["Labour cost", "People working", "Hours planned", "Chance that every order is on time"],
+  shift_planning: ["Labour cost", "People working", "Hours planned", "Chance that every order is on time",
+    "Chance that the kits in the plan are on time"],
   load_planning: ["Freight cost", "Pallets", "Containers", "Chance that every container is on time"],
 };
 type View = "plan" | "assumptions" | "compare";
@@ -35,6 +36,7 @@ export function Workspace({ scenarios, busy, reload }: { scenarios: Scenario[]; 
   const [view, setView] = useState<View>("plan");
   const [results, setResults] = useState<Record<string, ShiftResult | LoadResult>>({});
   const [problem, setProblem] = useState("");
+  const [reading, setReading] = useState(false);
   const count = useRef(scenarios.length);
   useEffect(() => { // Show a new version as soon as it exists.
     if (scenarios.length > count.current) {
@@ -58,7 +60,7 @@ export function Workspace({ scenarios, busy, reload }: { scenarios: Scenario[]; 
 
   const plan = () => send(`/api/scenarios/${s.id}/runs`).then(reload).catch((e: Error) => setProblem(e.message));
   const says = result && answer(s, result.figures);
-  const advice = result?.figures.filter((f) => f.label === "What would help") ?? [];
+  const advice = result?.figures.filter((f) => f.label === "What would help" || f.label === "Missing parts") ?? [];
   return (
     <section className="work" aria-label="Plan">
       <header>
@@ -77,6 +79,17 @@ export function Workspace({ scenarios, busy, reload }: { scenarios: Scenario[]; 
           {scenarios.length > 1 && <button aria-pressed={view === "compare"} onClick={() => setView("compare")}>Compare</button>}
         </div>
       </header>
+      {s.origin && (
+        <details className="origin">
+          <summary>From {s.origin.systems.join(" and ")}, read {madeAt(s.origin.read_at)}</summary>
+          <ul>{s.origin.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+          <button disabled={reading} onClick={async () => {
+            setReading(true);
+            await send(`/api/scenarios/${s.id}/refresh`).then(reload).catch((e: Error) => setProblem(e.message));
+            setReading(false);
+          }}>{reading ? "Reading your systems" : "Read again and make a new version"}</button>
+        </details>
+      )}
       {problem && <p className="alert" role="alert">{problem} <button onClick={() => setProblem("")}>Dismiss</button></p>}
 
       {view === "plan" && (
@@ -100,7 +113,7 @@ export function Workspace({ scenarios, busy, reload }: { scenarios: Scenario[]; 
                 ))}
               </dl>
               {result.reliability && <p className="quiet">{s.caution}</p>}
-              {advice.length > 0 && <div className="note"><strong>What would help</strong><ul>{advice.map((a, i) => <li key={i}>{figureText(a)}</li>)}</ul></div>}
+              {advice.length > 0 && <div className="note"><strong>What would help</strong><ul>{advice.map((a, i) => <li key={i}>{a.label === "Missing parts" && <strong>Missing: </strong>}{figureText(a)}</li>)}</ul></div>}
               {s.pack === "shift_planning"
                 ? <Roster data={s.data} result={result as ShiftResult} />
                 : <LoadView key={run!.id} data={s.data} result={result as LoadResult} />}

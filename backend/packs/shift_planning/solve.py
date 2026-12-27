@@ -2,7 +2,8 @@
 
 Work is planned per shift, in order of start time. A kit may pass through several
 stations in one shift, but never reach a station in an earlier shift than the one
-before it. A kit used inside another must be finished on an earlier day. Queues
+before it. A kit used inside another must be finished on an earlier day. Purchased parts
+are taken when a kit is started and must have arrived by that day. Queues
 within a shift are not modelled here; simulate.py tests them.
 
 Solved in three stages: complete as many units as possible, find the cheapest and
@@ -32,6 +33,7 @@ RELAXATIONS = {
     "days_per_week": "Allowing more working days per week",
     "seats": "Adding places at the stations",
     "skills": "Training everyone for every station",
+    "materials": "Having all parts in stock from the start",
 }
 
 
@@ -144,6 +146,13 @@ class _Model:
                 if parents:
                     m.add(k.initial_stock + through(k.id, last, d - 1) >= shipped(k.id, d - 1) + used)
 
+        if relax != "materials":
+            for part in s.materials:
+                users = [(k, n.quantity) for k in s.kits for n in k.materials if n.material_id == part.id]
+                for d in range(s.days if users else 0):
+                    m.add(sum(q * through(k.id, k.steps[0].station_id, d) for k, q in users)
+                          <= part.on_hand + sum(r.quantity for r in part.receipts if r.day <= d))
+
         self.unmet = sum(o.quantity - self.done[o.id] for o in s.orders)
         paid = {w.id: sum(v * shifts[sh].work_minutes for (ww, _, sh, _), v in x.items() if ww == w.id)
                 for w in s.workers}
@@ -243,10 +252,12 @@ def _advise(s: Scenario, unmet: int, workers: int) -> list[Advice]:
     """Drop one rule at a time and report which would let more orders finish."""
     advice = []
     for rule, text in RELAXATIONS.items():
+        if rule == "materials" and not s.materials:
+            continue
         model = _Model(s, relax=rule)
         model.m.minimize(model.unmet)
         solver = _solver(3, workers)
         if solver.solve(model.m) in FOUND and (extra := unmet - round(solver.objective_value)) > 0:
             advice.append(Advice(rule=rule, extra_units=extra,
-                                 message=f"{text} would complete up to {extra} more units."))
+                                 message=f"{text} would complete at least {extra} more units."))
     return sorted(advice, key=lambda a: -a.extra_units)

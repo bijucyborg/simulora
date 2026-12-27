@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from datetime import timedelta
+
 from ..figures import Figure
 from .schema import Plan, Scenario
+from .shortages import shortages
 from .simulate import Reliability
 
 STATUS = {"optimal": "Best possible plan", "feasible": "Good plan, not proven to be the cheapest",
@@ -29,11 +32,21 @@ def figures(s: Scenario, plan: Plan, reliability: Reliability | None) -> list[Fi
     ]
     out += [Figure(label=f"Order {o.order_id} not finished in time", value=o.ordered - o.completed)
             for o in plan.orders if o.completed < o.ordered]
-    out += [Figure(label="What would help", value=a.message, unit="text") for a in plan.advice]
+    missing = shortages(s) if plan.unmet_units else []
+    if missing:
+        for x in missing:
+            day = s.start_date + timedelta(x.day)
+            out.append(Figure(label="Missing parts", unit="text",
+                              value=f"{x.missing:,} more {x.name} needed by {day:%A} {day.day} {day:%B}"))
+    out += [Figure(label="What would help", value=a.message, unit="text") for a in plan.advice
+            if not (missing and a.rule == "materials")]  # the exact shortage says more than this quick estimate
     if reliability:
-        out.append(Figure(label="Chance that every order is on time", value=reliability.all_on_time, unit="percent"))
-        out += [Figure(label=f"Chance that order {k} is on time", value=v, unit="percent")
-                for k, v in reliability.order_on_time.items()]
+        # The test only covers what the plan can finish. Say so when that is not everything.
+        short = {o.order_id for o in plan.orders if o.completed < o.ordered}
+        out.append(Figure(label="Chance that the kits in the plan are on time" if short
+                          else "Chance that every order is on time", value=reliability.all_on_time, unit="percent"))
+        out += [Figure(label=f"Chance that {'the planned part of ' if k in short else ''}order {k} is on time", value=v,
+                       unit="percent") for k, v in reliability.order_on_time.items()]
         if reliability.bottleneck:
             out.append(Figure(label="Busiest station",
                               value=stations.get(reliability.bottleneck, reliability.bottleneck), unit="text"))

@@ -90,6 +90,18 @@ def verify(s: Scenario, plan: Plan) -> list[str]:
                 if stock[o.kit_id] < 0:
                     errors.append(f"order {o.id} is reported complete but {o.kit_id} is short")
 
+    for part in s.materials:
+        left, due_in = part.on_hand, Counter()
+        for r in part.receipts:
+            due_in[r.day] += r.quantity
+        for day in range(s.days):
+            left += due_in[day]
+            for k in s.kits:
+                started = sum(made[k.id, k.steps[0].station_id, day, x.id] for x in s.shifts)
+                left -= started * sum(n.quantity for n in k.materials if n.material_id == part.id)
+            if left < 0:
+                errors.append(f"{part.id} is used on day {day} before enough has arrived")
+
     for o in s.orders:
         if not 0 <= completed.get(o.id, -1) <= o.quantity:
             errors.append(f"order {o.id} has an impossible completed quantity")

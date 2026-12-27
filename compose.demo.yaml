@@ -1,0 +1,52 @@
+# Example business systems with invented data, for demonstrations only. Use together with compose.yaml:
+#   docker compose -f compose.yaml -f compose.demo.yaml up -d --build --wait
+# The ERP is a real Odoo. Its password is public, so it must never be reachable from other machines.
+services:
+  erp-db:
+    image: postgres:17-alpine
+    environment: {POSTGRES_USER: odoo, POSTGRES_PASSWORD: odoo, POSTGRES_DB: postgres}
+    volumes: ["erpdb:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U odoo"]
+      interval: 5s
+      retries: 20
+
+  erp:
+    image: odoo:18.0
+    command: ["odoo", "-d", "erp", "-i", "sale_management,mrp,purchase", "--without-demo=all", "--workers=0"]
+    environment: {HOST: erp-db, USER: odoo, PASSWORD: odoo}
+    ports: ["127.0.0.1:${DEMO_ERP_PORT:-8069}:8069"]
+    volumes: ["erpfiles:/var/lib/odoo"]
+    depends_on:
+      erp-db: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://127.0.0.1:8069/web/health"]
+      interval: 10s
+      start_period: 300s
+      retries: 12
+
+  example-systems:  # stand-ins for a workforce planner and a TMS
+    image: or-simul:${OR_SIMUL_VERSION:-dev}
+    command: ["uvicorn", "--app-dir", "/demo", "systems:app", "--host", "0.0.0.0", "--port", "8200"]
+    ports: ["127.0.0.1:${DEMO_SYSTEMS_PORT:-8200}:8200"]
+    volumes: ["./demo:/demo:ro"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8200/health')"]
+      interval: 5s
+      retries: 12
+
+  example-data:  # fills the ERP, moves its dates to next week and connects all three systems; then ends
+    image: or-simul:${OR_SIMUL_VERSION:-dev}
+    command: ["sh", "-c", "python /demo/seed_erp.py && python /demo/connect.py"]
+    volumes: ["./demo:/demo:ro"]
+    depends_on:
+      erp: {condition: service_healthy}
+      api: {condition: service_healthy}
+      connectors: {condition: service_healthy}
+      example-systems: {condition: service_healthy}
+
+volumes:
+  erpdb:
+  erpfiles:
