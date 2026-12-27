@@ -21,6 +21,13 @@ Chat-first, open-source planning (OR-Tools) and simulation (SimPy). Apache-2.0.
 - Lint: `.venv/bin/ruff check . ../tests ../scripts`
 - Licences: `uv sync --no-dev && .venv/bin/python ../scripts/check_licenses.py --python --npm ../connectors/package-lock.json`
 
+## Load planning limits
+
+- The three stages (cartons, containers, departures) are optimised one after another, not together, and destinations
+  are planned one at a time, most urgent first. A plan is good but not proven cheapest.
+- A pallet layer holds one carton type. Pallets are stacked two high at most.
+- Too many carton types to list every pallet stack: falls back to placing one layer at a time.
+
 ## Connector findings (`connectors/spike/read-odoo.mjs`)
 
 - Prismatic's `dist/index.js` exposes plain `perform(context, params)` functions and needs no Prismatic platform.
