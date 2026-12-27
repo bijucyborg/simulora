@@ -20,7 +20,7 @@ Chat-first, open-source planning (OR-Tools) and simulation (SimPy). Apache-2.0.
 - Test: `.venv/bin/python -m pytest -q -n 2`
 - Database tests run only when a PostgreSQL is given: `TEST_DB_PORT` and `TEST_DB_PASSWORD` (user `orsimul`).
 - Lint: `.venv/bin/ruff check . ../tests ../scripts`
-- Licences: `uv sync --no-dev && .venv/bin/python ../scripts/check_licenses.py --python --npm ../connectors/package-lock.json ../web/package-lock.json`
+- Licences: `uv sync --no-dev && .venv/bin/python ../scripts/check_licenses.py --python --npm ../connectors/package-lock.json --npm ../web/package-lock.json`
 
 ## Service (`backend/app/`)
 
