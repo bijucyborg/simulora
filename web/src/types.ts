@@ -45,6 +45,8 @@ export interface Method {
   solves: { goal: string; choices: number; limits: number; seconds: number; result: "best" | "close" | "good" | "none"; gap: number | null }[];
   rules: { rule: string; cases: number }[];
   simulation: { runs: number; varied: string[] } | null;
+  choice?: { tried: number; runs: number; first: number; chosen: number; aim: number; calm: boolean } | null;
+  tests?: { name: string; result: "passed" | "failed" | "unsure"; text: string }[];
 }
 export interface ShiftResult {
   method?: Method;

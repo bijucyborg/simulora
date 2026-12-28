@@ -20,11 +20,11 @@ function answer(scenario: Scenario, figures: Figure[]): { text: string; good: bo
   const n = (label: string) => Number(figures.find((f) => f.label === label)?.value ?? 0);
   if (scenario.pack === "load_planning") {
     const left = n("Pallets not shipped");
-    return { good: !left, text: left ? `${left} pallets cannot be shipped in time.` : "Everything can be shipped in time." };
+    return { good: !left, text: left ? `${left} ${left === 1 ? "pallet" : "pallets"} cannot be shipped in time.` : "Everything can be shipped in time." };
   }
   if (figures[0].value === "No plan is possible") return { good: false, text: "No plan is possible with these rules." };
   const late = n("Kits not finished in time");
-  return { good: !late, text: late ? `${late} kits will not be finished in time.` : "Every order can be finished in time." };
+  return { good: !late, text: late ? `${late} ${late === 1 ? "kit" : "kits"} will not be finished in time.` : "Every order can be finished in time." };
 }
 
 /** "Everything ships in time (a good plan, not proven to be the cheapest)" repeats the headline: keep the remark. */
@@ -103,7 +103,7 @@ export function PlanView({ scenarios, busy, reload }: { scenarios: Scenario[]; b
           {run?.status === "failed" && <div className="empty"><p>{run.error}</p>{mayPlan && <button onClick={plan}>Try again</button>}</div>}
           {run && (run.status === "queued" || run.status === "running" || (ready && !result)) && (
             <div role="status">
-              <p><strong>{run.status === "queued" ? "Waiting to start" : "Making the plan"}</strong>. This takes about a minute.</p>
+              <p><strong>{run.status === "queued" ? "Waiting to start" : "Making the plan"}</strong>. This takes one to two minutes.</p>
               <div className="skeleton tall" />
             </div>
           )}

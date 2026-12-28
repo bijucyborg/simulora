@@ -80,25 +80,25 @@ def staff():
 def judge_kits(s, text):
     m = s.versions[0].model
     r = s.versions[0].tested.raw["plan"]
-    return {"5 days from Monday": m.days >= 5 and m.start_date == MONDAY, "people 24 or fewer untrained": len(m.workers) == 24,
-            "absences found": sum(map(bool, (w.unavailable_days for w in m.workers))) == 4,
-            "1370 kits ordered": sum(o.quantity for o in m.orders) == 1370, "30 kits short": r["unmet_units"] == 30,
+    return {"5 days from Monday": m.frame.days >= 5 and m.frame.start_date == MONDAY, "people 24 or fewer untrained": len(m.blocks["people"].people) == 24,
+            "absences found": sum(map(bool, (w.unavailable_days for w in m.blocks["people"].people))) == 4,
+            "1370 kits ordered": sum(o.quantity for o in m.blocks["flow"].demand) == 1370, "30 kits short": r["missing"] == 30,
             "names the missing part": "block" in text.lower()}
 
 
 def judge_workshop(s, text):
     m = s.versions[0].model
     r = s.versions[0].tested.raw["plan"]
-    work = sum(o.quantity * sum(x.minutes_per_unit for k in m.kits if k.id == o.kit_id for x in k.steps) for o in m.orders)
-    return {"45 open jobs": sum(o.quantity for o in m.orders) == 45, "hours turned into minutes": round(work) == 26 * 105 + 10 * 135 + 9 * 330,
-            "holiday found": sum(map(bool, (w.unavailable_days for w in m.workers))) == 1,
-            "motor kits limit it": r["unmet_units"] >= 2, "says so": "motor" in text.lower()}
+    work = sum(o.quantity * sum(x.minutes_per_unit for k in m.blocks["flow"].products if k.id == o.product_id for x in k.route) for o in m.blocks["flow"].demand)
+    return {"45 open jobs": sum(o.quantity for o in m.blocks["flow"].demand) == 45, "hours turned into minutes": round(work) == 26 * 105 + 10 * 135 + 9 * 330,
+            "holiday found": sum(map(bool, (w.unavailable_days for w in m.blocks["people"].people))) == 1,
+            "motor kits limit it": r["missing"] >= 2, "says so": "motor" in text.lower()}
 
 
 def judge_desk(s, text):
     waits = {}
     for v in s.versions:  # the first of each: later ones may vary other things
-        waits.setdefault(tuple(v.model.places.values()), v.tested.raw["mean"])
+        waits.setdefault(tuple(p.places for p in v.model.points), v.tested.raw["mean"])
     return {"two people: 3 to 4.5 min": 3 <= waits.get((2,), 0) <= 4.5, "three people tried": (3,) in waits,
             "both busy times": all(len(v.model.arrivals) >= 2 for v in s.versions)}
 

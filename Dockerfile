@@ -13,7 +13,9 @@ COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --frozen --no-dev --no-cache
 COPY backend/agent agent
 COPY backend/app app
+COPY backend/blocks blocks
 COPY backend/data data
+COPY backend/engine engine
 COPY backend/migrations migrations
 COPY backend/packs packs
 COPY backend/sim sim

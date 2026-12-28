@@ -2,7 +2,10 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from blocks.rules.verify import say
+
 from ..fields import Entry, Row, Section
+from .convert import to_problem
 from .schema import Scenario
 
 
@@ -13,7 +16,7 @@ def clock(minute: int) -> str:
 def assumptions(s: Scenario) -> list[Section]:
     kits = {k.id: k.name for k in s.kits}
     stations = {x.id: x.name for x in s.stations}
-    r = s.rules
+    r, problem = s.rules, to_problem(s)
     return [
         Section(title="Orders", rows=[Row(label=f"{kits[o.kit_id]} ({o.id})", entries=[
             Entry(label="Kits", path=f"orders[{o.id}].quantity", kind="count", value=o.quantity, min=1),
@@ -28,7 +31,15 @@ def assumptions(s: Scenario) -> list[Section]:
             Row(label="Spare time for delays", entries=[
                 Entry(label="On top of the expected work", path="rules.slack_percent", kind="percent",
                       value=r.slack_percent, min=0, max=100)]),
+            Row(label="Everything on time", entries=[
+                Entry(label="In at least this share of the simulated weeks", path="rules.on_time_percent", kind="percent",
+                      value=r.on_time_percent, min=0, max=100),
+                Entry(label="May raise the lowest cost by up to", path="rules.extra_cost_percent", kind="percent",
+                      value=r.extra_cost_percent, min=0, max=100)]),
         ]),
+        *([Section(title="Extra rules", rows=[Row(label=say(problem, x), entries=[
+            Entry(label="Shifts", path=f"extra_rules[{x.id}].count", kind="count", value=x.count, min=0)]
+            if x.kind in ("at_most", "at_least") else []) for x in s.extra_rules])] if s.extra_rules else []),
         *([Section(title="Parts in stock", rows=[Row(label=m.name, entries=[
             Entry(label="In stock", path=f"materials[{m.id}].on_hand", kind="count", value=m.on_hand, min=0),
             Entry(label="Deliveries expected", kind="text", value=", ".join(

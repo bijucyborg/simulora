@@ -1,10 +1,14 @@
-"""Independent check of a plan against every hard rule. Shares no code with solve.py."""
+"""Independent check of a plan against every hard rule. Shares no code with the solver parts of the building blocks."""
 from __future__ import annotations
 
 from collections import Counter, defaultdict
 from fractions import Fraction
 from itertools import pairwise
 
+from blocks.rules.verify import say
+from engine.verify import verify as verify_blocks
+
+from .convert import to_plan, to_problem
 from .schema import Plan, Scenario
 
 
@@ -112,7 +116,8 @@ def verify(s: Scenario, plan: Plan) -> list[str]:
                for a in plan.assignments)
     if abs(cost - plan.labour_cost_cents) > 1:
         errors.append(f"labour cost should be {float(cost):.0f}, not {plan.labour_cost_cents}")
-    return errors
+    # A second opinion, which also knows the extra rules. Both often find the same mistake: name it once.
+    return list(dict.fromkeys(errors + verify_blocks(to_problem(s), to_plan(s, plan))))
 
 
 def checked(s: Scenario, plan: Plan) -> list[tuple[str, int]]:
@@ -130,4 +135,5 @@ def checked(s: Scenario, plan: Plan) -> list[tuple[str, int]]:
     ]
     if s.materials:
         out.append(("No part is used before it has arrived", len(s.materials)))
-    return [*out, ("The labour cost adds up", shifts)]
+    problem = to_problem(s)
+    return [*out, ("The labour cost adds up", shifts), *((say(problem, r), 1) for r in s.extra_rules)]

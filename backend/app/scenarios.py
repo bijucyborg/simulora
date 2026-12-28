@@ -42,7 +42,8 @@ def create(session, workspace_id: uuid.UUID, conversation_id: uuid.UUID, pack: s
 async def change(session, old: SavedScenario, changes: list[Change], new_name: str = "") -> tuple[SavedScenario, list]:
     """Changes in place, or in a copy when a name is given or the scenario has been planned."""
     try:
-        data, done = apply(old.data, changes)
+        # Filled up first, because older scenarios lack assumptions that were added since.
+        data, done = apply(PACKS[old.pack].scenario.model_validate(old.data).model_dump(mode="json"), changes)
     except PathError as error:
         raise ScenarioError(str(error)) from None
     planned = await session.scalar(select(Run.id).where(Run.scenario_id == old.id).limit(1))

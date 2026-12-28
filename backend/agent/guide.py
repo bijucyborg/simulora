@@ -18,8 +18,9 @@ from pydantic_ai.tools import ToolDefinition
 
 from connect import Connection, ConnectProblem, short
 from connect.shape import Match, ShapeProblem, shape
+from engine.standalone import Tested, test_process
 from model.build import PlanSettings, QueueSettings, Unclear, queue_model, work_plan
-from model.check import Tested, test_plan, test_queue
+from model.check import test_plan
 from model.tables import TABLES, clean
 
 from .grounding import unfounded
@@ -356,7 +357,7 @@ async def _build(s: State, name: str, kind: str, settings: dict, tables: dict) -
             tested = await asyncio.to_thread(test_plan, model)
         elif kind == "queue":
             model, notes = queue_model(tables, QueueSettings.model_validate(settings))
-            tested = await asyncio.to_thread(test_queue, model)
+            tested = await asyncio.to_thread(test_process, model)
         else:
             raise Refused(s, "kind is work or queue.")
     except Unclear as e:

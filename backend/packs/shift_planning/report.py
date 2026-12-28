@@ -12,11 +12,11 @@ STATUS = {"optimal": "Best possible plan", "feasible": "Good plan, not proven to
 
 # Measured on the demo by planning the same scenario repeatedly.
 COMPARISON_NOTE = ("The planner stops at a good plan, so the same scenario planned twice can differ by about 3% in "
-                   "cost and 40 percentage points in on-time chances. Do not present smaller differences as an effect "
+                   "cost and 15 percentage points in on-time chances. Do not present smaller differences as an effect "
                    "of the change; say that the plans are too close to tell apart on that point.")
 
-CAUTION = ("On-time chances are a rough guide: planning the same week again can move them by up to 40 points, "
-           "and costs by about 3%. Smaller differences may be chance.")
+CAUTION = ("Planning the same week again can move on-time chances by up to about 15 points and costs by about 3%. "
+           "Smaller differences may be chance.")
 
 
 def figures(s: Scenario, plan: Plan, reliability: Reliability | None) -> list[Figure]:
@@ -25,6 +25,8 @@ def figures(s: Scenario, plan: Plan, reliability: Reliability | None) -> list[Fi
     out = [
         Figure(label="Result", value=STATUS[plan.status], unit="text"),
         Figure(label="Labour cost", value=plan.labour_cost_cents, unit="money", currency=s.currency),
+        *([Figure(label="Of that, to make the plan sturdier", value=plan.labour_cost_cents - plan.least_cost_cents, unit="money",
+                  currency=s.currency)] if plan.labour_cost_cents > plan.least_cost_cents > 0 else []),
         Figure(label="People working", value=len({a.worker_id for a in plan.assignments})),
         Figure(label="Hours planned", value=sum(minutes[a.shift_id] for a in plan.assignments) / 60, unit="hours"),
         Figure(label="Kits ordered", value=sum(o.quantity for o in s.orders)),

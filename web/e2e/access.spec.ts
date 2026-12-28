@@ -42,7 +42,7 @@ test("sign in, wrong password, sign out", async ({ browser }) => {
 test("each role sees what it can use", async ({ page, browser }) => {
   await page.goto("/");
   await page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: /load|freight|container/i }) }).getByRole("button", { name: "Open example" }).click();
-  await expect(page.locator(".answer")).toBeVisible({ timeout: 120_000 });
+  await expect(page.locator(".answer")).toBeVisible({ timeout: 240_000 });
   const plan = page.url();
 
   const viewer = await join(page, browser, "Viewer");

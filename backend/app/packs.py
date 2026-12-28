@@ -25,6 +25,7 @@ from packs.load_planning.verify import verify as load_verify
 from packs.method import TOOLS, recording
 from packs.shift_planning import schema as shift_schema
 from packs.shift_planning.assumptions import assumptions as shift_assumptions
+from packs.shift_planning.convert import tests as shift_tests
 from packs.shift_planning.demo import data as shift_demo
 from packs.shift_planning.report import CAUTION as SHIFT_CAUTION
 from packs.shift_planning.report import COMPARISON_NOTE as SHIFT_NOTE
@@ -58,6 +59,7 @@ class Pack:
     has_plan: Callable  # is there anything to stress-test?
     demo: Callable
     questions: list[str]
+    tests: Callable = lambda s, plan, reliability, settings: []  # what else is tested before anybody sees a plan
 
 
 PACKS: dict[str, Pack] = {
@@ -72,7 +74,7 @@ PACKS: dict[str, Pack] = {
         "Who works which shift at which station so that kits are packed on time.",
         shift_schema.Scenario, shift_schema.Plan, shift_validate, shift_solve, shift_verify, shift_checked, shift_simulate, shift_varied,
         ShiftSettings, shift_figures, SHIFT_NOTE, SHIFT_CAUTION, shift_assumptions,
-        lambda plan: plan.status != "no_solution", shift_demo.scenario, shift_demo.QUESTIONS),
+        lambda plan: plan.status != "no_solution", shift_demo.scenario, shift_demo.QUESTIONS, shift_tests),
 }
 
 
@@ -95,6 +97,9 @@ def execute(pack_name: str, scenario: dict, simulation: dict | None = None, plan
     settings = pack.simulation.model_validate(simulation or {})
     began = time.monotonic()
     reliability = pack.simulate(s, result, settings) if pack.has_plan(result) else None
+    took = time.monotonic() - began
+    tests = pack.tests(s, result, reliability, settings) if plan is None else []
+    choice = getattr(result, "choice", None)
     return {
         "plan": result.model_dump(mode="json"),
         "reliability": reliability.model_dump(mode="json") if reliability else None,
@@ -105,7 +110,9 @@ def execute(pack_name: str, scenario: dict, simulation: dict | None = None, plan
             "solves": [x.model_dump(mode="json") for x in solves],
             "rules": _rules(pack, s, result) if solved else [],
             "simulation": {"runs": settings.runs, "varied": pack.varied(settings),
-                           "seconds": time.monotonic() - began} if reliability else None,
+                           "seconds": took} if reliability else None,
+            "choice": choice.model_dump(mode="json") if choice and plan is None else None,
+            "tests": [t.model_dump(mode="json") for t in tests],
         },
     }
 

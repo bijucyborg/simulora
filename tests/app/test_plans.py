@@ -95,6 +95,9 @@ def test_the_record_shows_how_a_plan_was_made(name, monkeypatch):
     assert [t["name"] for t in method["tools"]] == ["OR-Tools", "SimPy"] and not method["ai_key_here"]
     assert len(method["solves"]) == 3 and all(x["choices"] > 10 and x["limits"] > 1 and x["gap"] is not None for x in method["solves"])
     assert all(r["cases"] > 0 for r in method["rules"]) and method["simulation"]["runs"] == 200
+    if name == "shift_planning":
+        assert method["choice"]["tried"] >= 1 and method["choice"]["calm"]
+        assert {t["name"]: t["result"] for t in method["tests"]}["Keeps every rule"] == "passed" and len(method["tests"]) == 5
     again = check_again(name, scenario, None, result)
     assert again["broken"] == 0 and again["same"] and again["rules"] == method["rules"]
     plan = result["plan"]

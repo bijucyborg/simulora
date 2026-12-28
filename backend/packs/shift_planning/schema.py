@@ -6,6 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from blocks.rules.schema import Rule
+
 
 class Model(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -89,6 +91,10 @@ class Rules(Model):
         default=0, ge=0, le=100, description="Spare time planned on top of the expected work, for delays")
     fairness_cents_per_hour: int = Field(
         default=10, ge=0, description="Weight on the gap between the most and least worked person")
+    on_time_percent: int = Field(default=80, ge=0, le=100, description=(
+        "Aim: every order on time in at least this share of the simulated weeks. The planner adds people where it helps most"))
+    extra_cost_percent: int = Field(
+        default=10, ge=0, le=100, description="Most labour cost that may be added to the cheapest plan to reach that aim")
 
 
 class Scenario(Model):
@@ -103,6 +109,8 @@ class Scenario(Model):
     materials: list[Material] = Field(default_factory=list, description="Stock of purchased parts, if it matters")
     orders: list[Order] = Field(min_length=1)
     rules: Rules = Field(default_factory=Rules)
+    extra_rules: list[Rule] = Field(default_factory=list, description=(
+        "Limits on who works when, such as two people who must not share a shift. Places are station ids"))
 
 
 class Assignment(Model):
@@ -132,12 +140,24 @@ class Advice(Model):
     extra_units: int
 
 
+class Choice(Model):
+    """How this plan was chosen among several."""
+    tried: int
+    runs: int
+    first: float
+    chosen: float
+    aim: float
+    calm: bool
+
+
 class Plan(Model):
     status: Literal["optimal", "feasible", "no_solution"]
     assignments: list[Assignment] = Field(default_factory=list)
     production: list[Production] = Field(default_factory=list)
     orders: list[OrderResult] = Field(default_factory=list)
     labour_cost_cents: int = 0
+    least_cost_cents: int = Field(default=0, description="Cost of the cheapest plan found, before making it sturdier")
     unmet_units: int = 0
     advice: list[Advice] = Field(default_factory=list)
     solve_seconds: float = 0
+    choice: Choice | None = None

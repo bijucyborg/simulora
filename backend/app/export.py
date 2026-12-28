@@ -85,9 +85,12 @@ def workbook(pack: str, scenario: dict, result: dict) -> bytes:
             *(["Tool", f"{t['name']} {t['version']} {t['role']}", f"{t['licence']} licence, {t['maker']}"] for t in method["tools"]),
             *(["Planned with OR-Tools", x["goal"], f"{RESULTS[x['result']]}; {x['choices']:,} choices, {x['limits']:,} limits"]
               for x in method["solves"]),
+            *([["Chosen by simulation", f"Best of {c['tried']} plans, in {c['runs']:,} runs",
+                f"Cheapest plan held in {c['first']:.0%}, this one in {c['chosen']:.0%}"]] if (c := method.get("choice")) else []),
             *(["Checked separately", r["rule"], f"No problem in {r['cases']:,} cases"] for r in method["rules"]),
             *(["Simulated with SimPy", v, f"{method['simulation']['runs']:,} runs"]
-              for v in (method["simulation"] or {"varied": []})["varied"])])
+              for v in (method["simulation"] or {"varied": []})["varied"]),
+            *(["Tested", t["name"], f"{t['result'].capitalize()}. {t['text']}"] for t in method.get("tests", []))])
     out = io.BytesIO()
     book.save(out)
     return out.getvalue()

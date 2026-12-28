@@ -8,6 +8,8 @@ const RESULTS = {
   good: "Found a good answer before the time ran out",
   none: "Found no answer within the rules",
 };
+const VERDICT = { passed: "passed", failed: "not passed", unsure: "not certain" };
+const percent = (x: number) => `${Math.round(x * 100)}%`;
 const n = (x: number) => x.toLocaleString("en");
 const seconds = (x: number) => (x < 1 ? "less than a second" : x < 1.5 ? "1 second" : `${Math.round(x)} seconds`);
 
@@ -40,6 +42,13 @@ export function Method({ run, method }: { run: string; method?: Made }) {
                     {s.result === "good" && s.gap !== null && <small>At most {Math.ceil(s.gap * 100)}% better is possible</small>}</td></tr>
               ))}</tbody></table></div>
           </li>
+          {method.choice && <li>
+            <h2>The simulation chose the plan</h2>
+            <p>{method.choice.tried === 1
+              ? `The cheapest plan already held up in ${percent(method.choice.chosen)} of ${n(method.choice.runs)} simulated runs, so nothing was added.`
+              : `The cheapest plan held up in only ${percent(method.choice.first)} of the simulated runs. OR-Tools then added people where things went wrong, and SimPy played ${n(method.choice.tried)} plans through. The chosen one held up in ${percent(method.choice.chosen)}.`}</p>
+            <p className="quiet">The aim was {percent(method.choice.aim)}. The chance shown with the plan comes from new runs that had no part in this choice.</p>
+          </li>}
           <li>
             <h2>A separate check looked for mistakes</h2>
             <p>It shares no code with the search. A plan that breaks a rule is never shown.</p>
@@ -49,6 +58,10 @@ export function Method({ run, method }: { run: string; method?: Made }) {
             <h2>SimPy played it through {n(method.simulation.runs)} times</h2>
             <p>Each time with different luck. This is where the chances of being on time come from.</p>
             <ul className="rules">{method.simulation.varied.map((v) => <li key={v}>{v}</li>)}</ul>
+          </li>}
+          {!!method.tests?.length && <li>
+            <h2>The result was tested</h2>
+            <ul className="rules">{method.tests.map((t) => <li key={t.name}>{t.name}: {VERDICT[t.result]}<small>{t.text}</small></li>)}</ul>
           </li>}
         </ol>
       </> : <p className="note">This plan was made before or-simul kept a record of each step. Plan it again to get one. You can still check it now.</p>}

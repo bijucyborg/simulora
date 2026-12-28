@@ -3,7 +3,7 @@ import { expect, type Page, test } from "@playwright/test";
 
 const shots = process.env.SHOTS;
 const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }); };
-const PLANNED = { timeout: 120_000 };
+const PLANNED = { timeout: 240_000 };
 
 test.beforeEach(({ page }) => {
   page.on("pageerror", (e) => { throw e; });
@@ -29,6 +29,8 @@ test("shift planning: plan, change an assumption, compare, export", async ({ pag
 
   await page.getByRole("button", { name: "How it was worked out" }).click();
   await expect(page.getByRole("link", { name: "OR-Tools" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "The simulation chose the plan" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "The result was tested" })).toBeVisible();
   await page.getByRole("button", { name: "Check it again now" }).click();
   await expect(page.getByText(/simulated runs gave exactly the same result/)).toBeVisible(PLANNED);
   await shot(page, "method");

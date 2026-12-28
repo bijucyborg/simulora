@@ -3,6 +3,10 @@ from __future__ import annotations
 
 from collections import Counter
 
+from blocks.rules.schema import Rules
+from blocks.rules.verify import validate as rule_problems
+
+from .convert import to_problem
 from .schema import Scenario
 
 
@@ -57,6 +61,9 @@ def validate(s: Scenario) -> list[str]:
             problems.append(f"Order {o.id} asks for '{o.kit_id}', which is not a known kit.")
         if o.due_day >= s.days:
             problems.append(f"Order {o.id} is due on day {o.due_day + 1}, after the {s.days}-day plan ends.")
+
+    if s.extra_rules and not problems:
+        problems += rule_problems(to_problem(s), Rules(rules=s.extra_rules))
 
     # Kits must not contain themselves, directly or through other kits.
     done: set[str] = set()

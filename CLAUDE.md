@@ -4,7 +4,7 @@ Chat-first, open-source planning (OR-Tools) and simulation (SimPy). Apache-2.0.
 
 ## Rules
 
-- **The AI never writes solver code.** It fills in a typed scenario; a solver pack in `backend/packs/<name>/` solves it.
+- **The AI never writes solver code.** It fills in a typed scenario; the block engine or a pack in `backend/packs/<name>/` solves it.
 - Each pack has `schema`, `validate`, `solve`, `simulate`, `verify`, `demo/`. `verify.py` must not import from `solve.py`.
 - Every plan produced in a test goes through `verify`. When the simulation contradicts the plan, suspect the model first.
 - Connector packages must be Apache-2.0; other dependencies must pass `scripts/check_licenses.py`. Never add an
@@ -21,6 +21,21 @@ Chat-first, open-source planning (OR-Tools) and simulation (SimPy). Apache-2.0.
 - Database tests run only when a PostgreSQL is given: `TEST_DB_PORT` and `TEST_DB_PASSWORD` (user `orsimul`).
 - Lint: `.venv/bin/ruff check . ../tests ../scripts ../demo`
 - Licences: `uv sync --no-dev && .venv/bin/python ../scripts/check_licenses.py --python --npm ../connectors/package-lock.json --npm ../web/package-lock.json`
+
+## Block engine (`backend/engine/`, `backend/blocks/`)
+
+- A problem is a time frame plus blocks: `flow`, `stock`, `people`, `rules`. To add one, register it in `blocks/__init__.py`;
+  the engine must need no change and names no block (a test checks this). Blocks do not import each other: they *use* and *offer*
+  amounts under keys such as `("minutes", step, day, shift)`, and the engine balances them. `verify.py` does the same with a
+  `Ledger` and must not import `contribute.py`.
+- `solve.py`: finish as much as possible, then the lowest cost, then sturdier plans chosen by simulation (`Aims`). Goals for that
+  last step go into `b.later`, because they slow down the first two. Runs used for choosing are never the ones reported.
+- The chance that a plan holds rises steeply with its cost. Aiming for a chance and letting the cost vary keeps repeats close;
+  a fixed budget makes the chance swing. Measure in the container (2 CPUs), several times.
+- `packs/shift_planning/` is a template on top: `convert.py` translates. Its own `verify` and `simulate` stay until step 6 of the
+  plan as a second opinion, and because stored plans must simulate to exactly the same result.
+- `Settings.follow_plan`: work is done in the order of the plan. Off for shift planning, whose stored plans must replay identically.
+- `engine/check.py` tests every shift plan; `engine/standalone.py` answers queue questions without a plan.
 
 ## Service (`backend/app/`)
 
@@ -75,7 +90,7 @@ Chat-first, open-source planning (OR-Tools) and simulation (SimPy). Apache-2.0.
 - Not wired into the service yet. `connect/`, `model/tables.py` and `agent/guide.py` must not name any system, record type
   or example; a test checks this.
 - `connect/shape.py` turns a fixed list of steps into DuckDB queries. Values are always parameters, never query text.
-- `model/build.py` borrows the shift planner until the building blocks exist.
+- `model/build.py` turns business tables into blocks or into a stand-alone simulation.
 - Gemini refuses tool schemas with many limits; `_lighter` removes them and our own validation enforces them.
 - Live trial: `backend/.venv/bin/python evals/trial.py [vans|kits|workshop|desk]`. `kits` needs the example systems and
   `PORT=8101 node connectors/src/server.js` with `CONNECTOR_URL=http://127.0.0.1:8101`; it takes about 6 minutes.

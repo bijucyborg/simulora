@@ -75,6 +75,11 @@ The AI model never makes a plan. It fills in assumptions, starts the programs be
 1. [OR-Tools](https://github.com/google/or-tools) (Google, Apache 2.0) searches for the plan.
 2. A separate check, which shares no code with the search, refuses any plan that breaks a rule.
 3. [SimPy](https://gitlab.com/team-simpy/simpy) (MIT) plays the plan through many times with absences, delays and varying work times.
+4. For shifts, the simulation also chooses: OR-Tools starts from the cheapest plan and adds people where the simulation shows that
+   things go wrong, until everything is on time in 80% of the runs or 10% has been added to the cost. Both limits are assumptions
+   you can change.
+5. Every shift plan is tested: does more work ever leave less undone, does the plan work when nothing goes wrong, and did it
+   reach its aim? What did not pass is said.
 
 They run in the `worker`, which gets no AI key; the worked examples need no AI model at all. Every plan has a tab "How it was
 worked out" with what really ran, and a button that checks the stored plan again. Every answer in the chat lists the steps behind it.

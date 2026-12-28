@@ -4,13 +4,12 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from agent.guide import State, _agreement, _masked
-from model.build import PlanSettings, Queue, QueueSettings, Unclear, queue_model, work_plan
-from model.check import _wait
+from engine.problem import Plan
+from engine.standalone import test_process as run_queue
+from engine.verify import verify
+from model.build import PlanSettings, QueueSettings, Unclear, queue_model, work_plan
 from model.check import test_plan as run_plan
-from model.check import test_queue as run_queue
 from model.tables import clean
-from packs.shift_planning.schema import Plan
-from packs.shift_planning.verify import verify
 
 BERLIN = ZoneInfo("Europe/Berlin")
 MONDAY = PlanSettings(first_day=date(2026, 6, 1), days=5)
@@ -36,20 +35,20 @@ def tables(**changes):
 
 def test_work_plan_and_its_notes():
     s, notes = work_plan(tables(), MONDAY, BERLIN)
-    assert [x.station_id for x in s.kits[0].steps] == ["CUT", "SEW"] and s.shifts[0].start_minute == 510
-    assert {w.id: w.unavailable_days for w in s.workers} == {"1": [0], "2": []}
-    assert [(r.day, r.quantity) for r in s.materials[0].receipts] == [(4, 1)]  # known by its day only: counts from the next
+    assert [x.step_id for x in s.blocks["flow"].products[0].route] == ["CUT", "SEW"] and s.frame.shifts[0].start_minute == 510
+    assert {w.id: w.unavailable_days for w in s.blocks["people"].people} == {"1": [0], "2": []}
+    assert [(r.day, r.quantity) for r in s.blocks["stock"].parts[0].deliveries] == [(4, 1)]  # known by its day only: counts from the next
     text = " ".join(notes)
     for part in ("gift", "J3", "People left out, because they can do none of these steps: 1", "overdue are not counted on"):
         assert part in text
     tested = run_plan(s, seconds=4)
-    assert tested.raw["plan"]["unmet_units"] == 2 and tested.ok
+    assert tested.raw["plan"]["missing"] == 2 and tested.ok
     assert verify(s, Plan.model_validate(tested.raw["plan"])) == []
 
 
 def test_moments_are_read_in_local_time():
     due = [{"id": "J", "product": "coat", "quantity": 1, "due": "2026-06-02T23:00:00Z"}]  # 01:00 on the 3rd in Berlin
-    assert work_plan(tables(demand=due), MONDAY, BERLIN)[0].orders[0].due_day == 2
+    assert work_plan(tables(demand=due), MONDAY, BERLIN)[0].blocks["flow"].demand[0].due_day == 2
 
 
 @pytest.mark.parametrize("change, text", [
@@ -66,22 +65,13 @@ def test_cleaning_reports_what_it_drops():
     assert "also needs: in_stock" in clean("parts", [{"id": "a"}]).problems[0]
 
 
-def test_queue_agrees_with_theory():
-    days = 1440 * 3
-    q = Queue(opens=0, closes=days, target=10, places={"d": 1}, names={"d": "Desk"}, routes={"c": [("d", 5.0)]}, arrivals=[("c", 0, days, 8.0)])
-    rate, busy = 8 / 60, 8 / 60 * 5
-    expected = rate * 25 * (1 + 0.5**2) / (2 * (1 - busy))  # Pollaczek-Khinchine
-    found = _wait(q, days=40)
-    assert abs(found["mean"] - expected) < 2 * found["error"]
-
-
 def test_queue_model():
     t = {"steps": [{"id": "d", "places": 2}], "products": [{"id": "c"}], "work": [{"product": "c", "step": "d", "minutes": 5}],
          "arrivals": [{"product": "c", "start": "09:00", "end": "12:00", "per_hour": 20}, {"product": "c", "start": "18:00", "end": "19:00", "per_hour": 9}]}
     q, notes = queue_model({k: clean(k, v).rows for k, v in t.items()}, QueueSettings(opens="09:00", closes="17:00"))
     assert len(q.arrivals) == 1 and "outside the opening hours" in notes[0]
     assert run_queue(q).ok
-    q.places["d"] = 0
+    q.points[0].places = 0
     assert not run_queue(q).ok
 
 

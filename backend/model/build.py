@@ -1,7 +1,4 @@
-"""From business tables to something the engines can work on. Knows no particular system or industry.
-
-Until the building blocks exist, work planning uses the shift planner and queues use the process simulation directly.
-"""
+"""From business tables to building blocks or a stand-alone simulation. Knows no particular system or industry."""
 from __future__ import annotations
 
 import math
@@ -11,8 +8,8 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from packs.shift_planning.schema import Scenario
-from packs.shift_planning.validate import validate
+from engine.problem import Problem, validate
+from engine.standalone import Process
 
 Tables = dict[str, list[dict]]
 
@@ -31,6 +28,7 @@ class PlanSettings(BaseModel):
     days: int = Field(ge=1, le=28)
     currency: str = Field(default="EUR", pattern="^[A-Z]{3}$")
     spare_percent: int = Field(default=25, ge=0, le=100, description="Spare time planned for delays")
+    on_time_percent: int = Field(default=80, ge=0, le=100, description="Aim: everything on time in this share of simulated weeks")
     rest_hours: float = Field(default=11, ge=0, le=24)
     days_per_week: int = Field(default=5, ge=1, le=7)
 
@@ -67,7 +65,7 @@ def _day_only(value: str) -> bool:
     return len(value) == 10
 
 
-def work_plan(t: Tables, x: PlanSettings, zone: ZoneInfo) -> tuple[Scenario, list[str]]:
+def work_plan(t: Tables, x: PlanSettings, zone: ZoneInfo) -> tuple[Problem, list[str]]:
     _need(t, ["people", "abilities", "shifts", "steps", "products", "work", "demand"])
     notes: list[str] = []
     products = {p["id"]: p for p in t["products"]}
@@ -119,11 +117,11 @@ def work_plan(t: Tables, x: PlanSettings, zone: ZoneInfo) -> tuple[Scenario, lis
                 free.append(c["item"])
         kits[pid] = {
             "id": pid, "name": products.get(pid, {}).get("name") or pid,
-            "initial_stock": math.floor(products.get(pid, {}).get("in_stock") or 0),
-            "steps": [{"station_id": w["step"], "minutes_per_unit": w["minutes"]}
+            "in_stock": math.floor(products.get(pid, {}).get("in_stock") or 0),
+            "route": [{"step_id": w["step"], "minutes_per_unit": w["minutes"]}
                       for w in sorted(steps_of[pid], key=lambda w: w["position"] or 0)],
-            "components": [{"kit_id": k, "quantity": q} for k, q in inside.items() if q],
-            "materials": [{"material_id": k, "quantity": q} for k, q in used.items() if q]}
+            "contains": [{"product_id": k, "quantity": q} for k, q in inside.items() if q],
+            "uses": [{"part_id": k, "quantity": q} for k, q in used.items() if q]}
         if not products.get(pid):
             unknown.append(pid)
     if unknown:
@@ -133,7 +131,7 @@ def work_plan(t: Tables, x: PlanSettings, zone: ZoneInfo) -> tuple[Scenario, lis
     if free:
         notes.append(f"Stock unknown, so assumed to be always available: {_some(free)}.")
 
-    needed = {s["station_id"] for k in kits.values() for s in k["steps"]}
+    needed = {s["step_id"] for k in kits.values() for s in k["route"]}
     known = {s["id"]: s for s in t["steps"]}
     if gone := needed - set(known):
         raise Unclear([(f"The work uses steps that are not in the table steps: {_some(sorted(gone))}. Known are: "
@@ -183,7 +181,7 @@ def work_plan(t: Tables, x: PlanSettings, zone: ZoneInfo) -> tuple[Scenario, lis
         shifts.append({"id": s["id"], "name": s["name"] or s["id"], "start_minute": begin,
                        "duration_minutes": (end - begin) % 1440 or 1440, "break_minutes": round(s["break_minutes"] or 0)})
     opens = min(s["start_minute"] for s in shifts)
-    used_parts = {m["material_id"] for k in kits.values() for m in k["materials"]}
+    used_parts = {m["part_id"] for k in kits.values() for m in k["uses"]}
     receipts, late = defaultdict(Counter), []
     for d in t.get("deliveries", []):
         minute = _minute(d["arrives"], x.first_day, zone)
@@ -198,19 +196,22 @@ def work_plan(t: Tables, x: PlanSettings, zone: ZoneInfo) -> tuple[Scenario, lis
     repeated = Counter((i, p) for i, p, _ in wanted)
     lines = Counter(i for i, _, _ in wanted)
     orders = [{"id": i + (f" / {p}" if lines[i] > 1 else "") + (f" / day {d + 1}" if repeated[i, p] > 1 else ""),
-               "kit_id": p, "quantity": q, "due_day": d}
+               "product_id": p, "quantity": q, "due_day": d}
               for (i, p, d), q in sorted(wanted.items(), key=lambda e: (e[0][2], e[0][0], e[0][1]))]
     notes.append(f"Spare time planned for delays: {x.spare_percent}%.")
     try:
-        s = Scenario.model_validate({
-            "name": "Plan", "start_date": x.first_day, "days": x.days, "currency": x.currency, "shifts": shifts,
-            "stations": [{"id": k, "name": known[k]["name"] or k, "seats": known[k]["places"]} for k in known if k in needed],
-            "workers": workers, "kits": list(kits.values()), "orders": orders,
-            "materials": [{"id": k, "name": parts[k]["name"] or k, "on_hand": math.floor(parts[k]["in_stock"]),
-                           "receipts": [{"day": d, "quantity": q} for d, q in sorted(receipts[k].items()) if q]}
-                          for k in sorted(used_parts)],
-            "rules": {"slack_percent": x.spare_percent, "min_rest_minutes": round(x.rest_hours * 60),
-                      "max_days_per_week": x.days_per_week}})
+        s = Problem.model_validate({
+            "currency": x.currency, "frame": {"start_date": x.first_day, "days": x.days, "shifts": shifts},
+            "aims": {"on_time_percent": x.on_time_percent},
+            "blocks": {
+                "flow": {"steps": [{"id": k, "name": known[k]["name"] or k} for k in known if k in needed],
+                         "products": list(kits.values()), "demand": orders, "spare_percent": x.spare_percent},
+                "stock": {"parts": [{"id": k, "name": parts[k]["name"] or k, "on_hand": math.floor(parts[k]["in_stock"]),
+                                     "deliveries": [{"day": d, "quantity": q} for d, q in sorted(receipts[k].items()) if q]}
+                                    for k in sorted(used_parts)]},
+                "people": {"people": workers, "min_rest_minutes": round(x.rest_hours * 60), "max_days_per_week": x.days_per_week,
+                           "places": [{"id": k, "name": known[k]["name"] or k, "seats": known[k]["places"]}
+                                      for k in known if k in needed]}}})
     except ValueError as error:
         details = error.errors() if hasattr(error, "errors") else []
         raise Unclear([f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in details[:6]] or ["The numbers do not fit."]) from None
@@ -219,17 +220,7 @@ def work_plan(t: Tables, x: PlanSettings, zone: ZoneInfo) -> tuple[Scenario, lis
     return s, notes
 
 
-class Queue(BaseModel):
-    opens: int
-    closes: int
-    target: float
-    places: dict[str, int]
-    names: dict[str, str]
-    routes: dict[str, list[tuple[str, float]]]
-    arrivals: list[tuple[str, int, int, float]]  # product, from, to, per hour
-
-
-def queue_model(t: Tables, x: QueueSettings) -> tuple[Queue, list[str]]:
+def queue_model(t: Tables, x: QueueSettings) -> tuple[Process, list[str]]:
     _need(t, ["steps", "products", "work", "arrivals"])
     opens, closes = _clock(x.opens), _clock(x.closes)
     if closes <= opens:
@@ -246,9 +237,11 @@ def queue_model(t: Tables, x: QueueSettings) -> tuple[Queue, list[str]]:
         if end <= start:
             notes.append(f"Arrivals from {a['start']} to {a['end']} fall outside the opening hours and were left out.")
         else:
-            arrivals.append((a["product"], start, end, a["per_hour"]))
+            arrivals.append({"kind_id": a["product"], "start_minute": start, "end_minute": end, "per_hour": a["per_hour"]})
     if problems or not arrivals:
         raise Unclear(list(dict.fromkeys(problems)) or ["No arrivals fall inside the opening hours."])
     notes.append("Arrivals are spread at random around their average. Staff stay until everybody has been served.")
-    return Queue(opens=opens, closes=closes, target=x.target_wait_minutes, places=places,
-                 names={s["id"]: s["name"] or s["id"] for s in t["steps"]}, routes=dict(routes), arrivals=arrivals), notes
+    return Process.model_validate({
+        "opens": opens, "closes": closes, "target": x.target_wait_minutes, "arrivals": arrivals,
+        "points": [{"id": s["id"], "name": s["name"] or s["id"], "places": s["places"]} for s in t["steps"]],
+        "kinds": [{"id": k, "route": [{"point_id": s, "minutes": m} for s, m in r]} for k, r in routes.items()]}), notes
