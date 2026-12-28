@@ -43,6 +43,7 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       CONNECTOR_URL: http://connectors:8100
+      BLOCK_PRIVATE_NETWORKS: ${BLOCK_PRIVATE_NETWORKS:-}
     ports:
       - "127.0.0.1:${OR_SIMUL_PORT:-8080}:8000"  # this machine only: passwords must not travel without https
     depends_on:

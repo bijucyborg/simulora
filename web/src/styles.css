@@ -98,9 +98,9 @@ main > .alert { position: absolute; z-index: 5; top: 1rem; left: 50%; translate:
 .examples li:last-child { border-bottom: 1px solid var(--line); margin-bottom: 0.75rem; }
 .examples button { flex: none; }
 .settings h1 { margin-bottom: 0.5rem; }
-.settings form { display: grid; gap: 1rem; max-width: 30rem; margin-top: 1.5rem; }
-.settings label { display: grid; gap: 0.25rem; font-weight: 600; }
-.settings label > * { font-weight: 400; }
+.settings form, .card form { display: grid; gap: 1rem; max-width: 30rem; margin-top: 1.5rem; }
+.settings label, .card label { display: grid; gap: 0.25rem; font-weight: 600; }
+.settings label > *, .card label > * { font-weight: 400; }
 .actions { display: flex; gap: 0.75rem; }
 
 .systems .examples { margin: 1.5rem 0; }
@@ -322,3 +322,19 @@ summary small { margin-left: 0.5rem; }
 .how > * + * { margin-top: 0.5rem; }
 .how ol { list-style: none; padding: 0; }
 .how li { display: grid; padding: 0.375rem 0; border-top: 1px solid var(--line); }
+
+/* Bringing in data */
+.card { display: grid; gap: 0.75rem; padding: 1rem; border: 1px solid var(--line); border-radius: 6px; }
+.card form { margin-top: 0; }
+.card .actions, .systems .actions, .bring { flex-wrap: wrap; }
+.bring { display: flex; gap: 0.5rem 1rem; align-items: center; margin-top: 1rem; }
+@media (min-width: 60rem) { .systems .examples li > .actions { flex: none; flex-wrap: nowrap; } }
+.steps { padding-left: 1.25rem; list-style: disc; }
+.steps li + li { margin-top: 0.5rem; }
+.steps li { overflow-wrap: anywhere; }
+.readable ul { max-height: 22rem; margin-top: 0.5rem; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; list-style: none; }
+.readable li + li { border-top: 1px solid var(--line); }
+:is(.settings, .card) :is(.readable li label, .tick) { display: flex; gap: 0.75rem; align-items: start; font-weight: 400; }
+.readable li label { min-height: 2.75rem; padding: 0.625rem 0.75rem; cursor: pointer; }
+.readable li small { display: block; overflow-wrap: anywhere; }
+:is(.readable li, .tick) input { flex: none; width: 1.25rem; height: 1.25rem; min-height: 0; margin: 0.125rem 0 0; }

@@ -25,7 +25,7 @@ POLICY = tomllib.loads((ROOT / "licenses/policy.toml").read_text())
     ("x", None, False),
     ("certifi", "MPL-2.0", True),
     ("certifi", "AGPL-3.0", False),
-    ("meteorjson", "MPL-2.0 AND (Apache-2.0 OR MIT)", True),
+    ("tqdm", "MPL-2.0 AND MIT", True),
     ("@prismatic-io/components-odoo", "Apache-2.0", True),
     ("@prismatic-io/components-odoo", "MIT", False),
     ("@prismatic-io/components-odoo", None, False),

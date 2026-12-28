@@ -120,6 +120,7 @@ TeamAdmin = Annotated[User, Depends(_team_admin)]
 Owner = Annotated[User, Depends(_owner)]
 Viewer = Annotated[Access, needs(Right.VIEW)]
 Planner = Annotated[Access, needs(Right.PLAN)]
+Uploader = Annotated[Access, needs(Right.UPLOAD)]
 Connector = Annotated[Access, needs(Right.CONNECT)]
 Admin = Annotated[Access, needs(Right.ADMIN)]
 IN_WORKSPACE = "/api/workspaces/{workspace_id}"

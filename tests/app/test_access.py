@@ -23,14 +23,15 @@ ALLOWED = {  # written out by hand, so that a wrong declaration in the code is n
     "POST /scenarios/{scenario_id}/changes": "plan", "POST /scenarios/{scenario_id}/runs": "plan", "POST /runs": "plan",
     "POST /systems/plan": "plan", "POST /scenarios/{scenario_id}/refresh": "plan",
     "POST /systems": "connect", "PUT /systems/{system_id}": "connect", "DELETE /systems/{system_id}": "connect",
-    "POST /systems/test": "connect", "POST /leave": "signed_in"}
+    "POST /systems/test": "connect", "GET /systems/{system_id}/collections": "connect", "PUT /systems/{system_id}/readable": "connect",
+    "POST /files": "upload", "DELETE /files/{system_id}": "upload", "GET /data-sets": "view", "DELETE /data-sets/{data_set_id}": "plan", "POST /leave": "signed_in"}
 PUBLIC = {"GET /health/live", "GET /health/ready", "GET /api/session", "POST /api/setup", "POST /api/sign-in", "POST /api/sign-out",
           "POST /api/links/look", "POST /api/links/use", "POST /api/sso/start", "GET /api/sso/callback"}
 
 
 def endpoints():
-    from app import auth, chat, plans, sso, systems, workspaces
-    inner = [r for m in (auth, sso, workspaces, chat, plans, systems) for r in m.router.routes]
+    from app import auth, chat, connections, plans, sso, systems, workspaces
+    inner = [r for m in (auth, sso, workspaces, chat, plans, systems, connections) for r in m.router.routes]
     direct = [r for r in create_app().routes if isinstance(r, APIRoute) and r.path not in {x.path for x in inner}]
     for r in [*inner, *direct]:
         declared = [d.call.declares for d in r.dependant.dependencies if hasattr(d.call, "declares")]
@@ -60,7 +61,7 @@ def test_every_endpoint_with_every_role_and_a_stranger(client, settings):
         "stranger": person(settings, "admin", new_workspace(settings))[1], "owner elsewhere": person(settings, None, owner=True)[1]}
     for method, path, [right] in list(endpoints()):
         url = path.replace("{workspace_id}", str(FIRST))
-        for name in ("user_id", "link_id", "conversation_id", "scenario_id", "run_id", "system_id"):
+        for name in ("user_id", "link_id", "conversation_id", "scenario_id", "run_id", "system_id", "data_set_id"):
             url = url.replace("{" + name + "}", str(uuid.uuid4()))
         if right == "public":
             continue

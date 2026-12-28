@@ -10,12 +10,14 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy import select
 
+from connect import ConnectProblem
 from data import DataProblem
 from data.convert import load_plan, shift_plan
 from data.sources import KINDS, ODOO_LOAD, ODOO_SHIFT, Settings, System, read
 
 from . import jobs
 from .access import IN_WORKSPACE, Access, Connector, Planner, Right, Viewer
+from .connections import Request_, connect, gather_matched, may_explore, try_out
 from .models import Conversation, SavedScenario
 from .models import System as Stored
 from .scenarios import ScenarioError, checked, new_run
@@ -26,6 +28,9 @@ router = APIRouter(prefix=IN_WORKSPACE)
 RECIPES = {"shift_planning": ("workforce", ODOO_SHIFT, shift_plan, 5),
            "load_planning": ("transport", ODOO_LOAD, load_plan, 14)}
 MAX_DAYS = 28
+NAMES = {"username": "user name or client id", "url": "address", "host": "server", "header": "name of the header",
+         "token_url": "sign-in address"}
+SIGN_IN_NEEDS = {"basic": ["username"], "header": ["header"], "oauth": ["username", "token_url"]}
 
 
 class SystemInput(BaseModel):
@@ -49,6 +54,7 @@ def view(s: Stored) -> dict:
     kind = KINDS[s.kind]
     mapping = kind.mapping | Settings.model_validate(s.settings).mapping
     return {"id": s.id, "name": s.name, "kind": s.kind, "title": kind.title, "role": kind.role,
+            "readable": None if s.readable is None else len(s.readable), "explorable": may_explore(s),
             "settings": s.settings | {"mapping": {k: v.model_dump() for k, v in mapping.items()}}}
 
 
@@ -59,17 +65,22 @@ async def stored(session, at: Access, system_id: uuid.UUID) -> Stored:
     return found
 
 
-def _place(settings: Settings) -> tuple:
-    return settings.url, settings.database, settings.username
+def _place(s: Settings) -> tuple:
+    """Where a password is sent, and how. If any of it changes, the stored one is not used."""
+    return s.url, s.host, s.port, s.tls, s.database, s.username, s.sign_in
 
 
 async def _complete(session, at: Access, body: SystemInput, old_id: uuid.UUID | None) -> System:
     """With the stored password if none was typed, but never for another address, database or user."""
-    if body.kind not in KINDS:
+    if body.kind not in KINDS or body.kind == "file":
         raise HTTPException(422, "This kind of system is not supported.")
     for field in KINDS[body.kind].needs:
         if not getattr(body.settings, field):
-            raise HTTPException(422, f"Enter the {'user name' if field == 'username' else field}.")
+            raise HTTPException(422, f"Enter the {NAMES.get(field, field)}.")
+    sign_in = body.settings.sign_in
+    for field in SIGN_IN_NEEDS.get(sign_in.how, []) if "sign_in" in KINDS[body.kind].needs else []:
+        if not getattr(sign_in, field):
+            raise HTTPException(422, f"Enter the {NAMES.get(field, field)}.")
     if unknown := set(body.settings.mapping) - set(KINDS[body.kind].mapping):
         raise HTTPException(422, f"Unknown data in the mapping: {', '.join(sorted(unknown))}.")
     for name, spec in body.settings.mapping.items():
@@ -80,6 +91,8 @@ async def _complete(session, at: Access, body: SystemInput, old_id: uuid.UUID | 
         old = await stored(session, at, old_id)
         if old.kind == body.kind and _place(Settings.model_validate(old.settings)) == _place(body.settings):
             secret = decrypt(at.settings, old.secret)
+    if secret is None and "sign_in" in KINDS[body.kind].needs and sign_in.how == "none":
+        secret = SecretStr("")
     if secret is None:
         raise HTTPException(422, "Enter the password or key. It is needed again when the address or user changes.")
     return System(name=body.name, kind=body.kind, settings=body.settings, secret=secret)
@@ -87,7 +100,7 @@ async def _complete(session, at: Access, body: SystemInput, old_id: uuid.UUID | 
 
 @router.get("/systems/kinds")
 async def kinds(at: Viewer) -> list[dict]:
-    return [{"kind": k, **v.model_dump(include={"title", "role", "needs", "mapping"})} for k, v in KINDS.items()]
+    return [{"kind": k, **v.model_dump(include={"title", "role", "needs", "mapping"})} for k, v in KINDS.items() if k != "file"]
 
 
 async def all_systems(session, workspace_id: uuid.UUID) -> list[Stored]:
@@ -110,6 +123,8 @@ async def save_system(body: SystemInput, at: Connector, system_id: uuid.UUID | N
         async with at.sessions.begin() as session:
             system = await _complete(session, at, body, system_id)
             row = await stored(session, at, system_id) if system_id else Stored(id=uuid.uuid4(), workspace_id=at.workspace_id)
+            if system_id and (row.kind != body.kind or _place(Settings.model_validate(row.settings)) != _place(body.settings)):
+                row.readable = None  # another place or account: choose again
             row.name, row.kind = body.name.strip(), body.kind
             row.settings, row.secret = body.settings.model_dump(), encrypt(at.settings, system.secret)
             session.add(row)
@@ -141,12 +156,14 @@ async def try_system(body: SystemInput, at: Connector) -> dict:
         async with at.sessions() as session:
             system = await _complete(session, at, body, body.id)
         kind = KINDS[system.kind]
+        if kind.role == "any":
+            return {"ok": True, "message": await try_out(connect(system.name, system.kind, system.settings, system.secret))}
         sets = list(kind.mapping) or [kind.check]
         today = datetime.now(UTC).date()
         rows = await read(system, sets, today, today + timedelta(14))
     except SecretError as error:
         raise HTTPException(409, str(error)) from None
-    except (DataProblem, ScenarioError) as error:
+    except (DataProblem, ScenarioError, ConnectProblem) as error:
         return {"ok": False, "message": str(error)}
     for name, spec in kind.mapping.items():
         # A field that is empty everywhere is most likely mapped to the wrong name.
@@ -235,12 +252,17 @@ async def read_again(scenario_id: uuid.UUID, at: Planner) -> dict:
         old = await at.find(session, SavedScenario, scenario_id)
     if old is None or not old.origin:
         raise HTTPException(404, "This plan was not made from a connected system.")
+    asked = old.origin["request"]
     try:
-        data, origin = await gather(at, PlanRequest.model_validate(old.origin["request"]))
+        if "matches" in asked:
+            data, origin = await gather_matched(at, Request_.model_validate(asked))
+        else:
+            data, origin = await gather(at, PlanRequest.model_validate(asked))
     except ScenarioError as error:
         raise HTTPException(422, str(error)) from None
     async with at.sessions.begin() as session:
         s = scenario_from(at.workspace_id, old.pack, data, origin, old.conversation_id, old)
+        s.filled = old.filled  # what the user was never asked is still open
         session.add(s)
         await session.flush()
         await jobs.submit(session, new_run(s))

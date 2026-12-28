@@ -12,9 +12,11 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy import select, update
 
-from agent.assistant import AssistantError, Deps, load_history
+from agent.assistant import AssistantError, Question, load_history
 from agent.assistant import answer as run_assistant
+from agent.matching import under_the_hood
 from agent.providers import DEFAULTS, ModelChoice, explain_error, make_model, test_connection
+from agent.tooling import Deps
 
 from .access import IN_WORKSPACE, Access, Admin, Planner, Right, Viewer
 from .config import Settings
@@ -167,11 +169,18 @@ def _event(name: str, **data) -> str:
     return f"event: {name}\ndata: {json.dumps(data)}\n\n"
 
 
+async def _card(deps: Deps, asked: Question) -> dict:
+    """What the interface shows next to a question. The steps come from the matches, not from the model."""
+    if asked.about == "data":
+        return {"found": asked.found, "steps": await under_the_hood(deps)}
+    return {"connect": True} if asked.about == "connect" else {}
+
+
 async def _turn(at: Access, c: Conversation, body: UserMessage, model):
     sessions, text = at.sessions, body.text
     steps: asyncio.Queue[str] = asyncio.Queue()
     deps = Deps(sessions=sessions, workspace_id=c.workspace_id, conversation_id=c.id, notify=steps.put_nowait, access=at,
-                time_zone=body.time_zone,
+                time_zone=body.time_zone, draft=dict(c.draft or {}),
                 user_texts=[*(m["text"] for m in c.messages if m["role"] == "user"), text])
     task = asyncio.create_task(asyncio.wait_for(run_assistant(deps, model, text, load_history(c.history, c.messages)),
                                                 TURN_SECONDS))
@@ -198,7 +207,7 @@ async def _turn(at: Access, c: Conversation, body: UserMessage, model):
             yield _event("error", text="Something went wrong. Please try again.")
             return
         answer = {"text": result.text, "choices": result.choices, "unverified_numbers": result.unverified,
-                  "assumed": deps.assumed,
+                  "assumed": deps.assumed, **(await _card(deps, result.asked) if result.asked else {}),
                   "how": {"steps": deps.steps, "numbers_checked": result.checked, "model": model.label,
                           "model_calls": deps.calls, "tokens": deps.tokens}}
         messages = [*c.messages, {"role": "user", "text": text, "by": at.user.name}, {"role": "assistant", **answer}]
@@ -206,7 +215,7 @@ async def _turn(at: Access, c: Conversation, body: UserMessage, model):
             saved = await session.execute(update(Conversation).where(
                 Conversation.id == c.id, Conversation.turns == c.turns).values(
                 turns=c.turns + 1, messages=messages, title=text[:80] if c.turns == 0 else c.title,
-                history=result.history))
+                history=result.history, draft=deps.draft or None))
         if saved.rowcount == 0:
             yield _event("error", text="Another message was sent in this conversation at the same time.")
             return

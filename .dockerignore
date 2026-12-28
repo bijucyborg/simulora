@@ -4,9 +4,11 @@
 !backend/agent
 !backend/app
 !backend/blocks
+!backend/connect
 !backend/data
 !backend/engine
 !backend/migrations
+!backend/model
 !backend/packs
 !backend/sim
 !web

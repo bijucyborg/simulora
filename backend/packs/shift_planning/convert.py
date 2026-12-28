@@ -35,6 +35,30 @@ def to_problem(s: Scenario) -> Problem:
             "rules": {"rules": [x.model_dump() for x in s.extra_rules]}}})
 
 
+# Which part of the assumptions each business table ends up in.
+SHOWN_IN = {"demand": "Orders", "parts": "Parts in stock", "deliveries": "Parts in stock", "work": "Work per kit", "steps": "Stations",
+            "shifts": "Shifts", "people": "People", "abilities": "People", "absences": "People"}
+
+
+def from_problem(p: Problem, name: str) -> dict:
+    """A problem made of people, steps, stock and demand as the data of a scenario."""
+    b, frame = p.blocks, p.frame
+    flow, people = b["flow"], b["people"]
+    return {
+        "name": name, "start_date": str(frame.start_date), "currency": p.currency, "days": frame.days,
+        "shifts": [x.model_dump() for x in frame.shifts], "stations": [x.model_dump() for x in people.places],
+        "workers": [w.model_dump() for w in people.people],
+        "kits": [{"id": k.id, "name": k.name, "initial_stock": k.in_stock,
+                  "steps": [{"station_id": x.step_id, "minutes_per_unit": x.minutes_per_unit} for x in k.route],
+                  "components": [{"kit_id": c.product_id, "quantity": c.quantity} for c in k.contains],
+                  "materials": [{"material_id": u.part_id, "quantity": u.quantity} for u in k.uses]} for k in flow.products],
+        "materials": [{"id": m.id, "name": m.name, "on_hand": m.on_hand, "receipts": [d.model_dump() for d in m.deliveries]}
+                      for m in b["stock"].parts],
+        "orders": [{"id": d.id, "kit_id": d.product_id, "quantity": d.quantity, "due_day": d.due_day} for d in flow.demand],
+        "rules": {"min_rest_minutes": people.min_rest_minutes, "max_days_per_week": people.max_days_per_week,
+                  "slack_percent": flow.spare_percent, "on_time_percent": p.aims.on_time_percent}}
+
+
 def from_plan(plan: BlockPlan) -> Plan:
     advice = [{**a.model_dump(), "rule": a.rule.split(".", 1)[1].replace("parts", "materials")} for a in plan.advice]
     if plan.status == "no_solution":

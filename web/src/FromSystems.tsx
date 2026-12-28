@@ -54,12 +54,19 @@ export function FromSystems({ systems, onPlan }: { systems: System[]; onPlan: (w
   const erps = systems.filter((s) => s.role === "erp");
   const possible = RECIPES.map((r) => ({ r, others: systems.filter((s) => s.role === r.role) }))
     .filter((x) => erps.length && x.others.length);
+  const others = systems.filter((s) => s.role === "any" || s.explorable);
+  if (!possible.length && others.length) return (
+    <>
+      <h2>Plan with your own data</h2>
+      <p>The assistant can look in {others.map((s) => s.name).join(", ")}. Say above what you need, and it finds the data itself.</p>
+    </>
+  );
   return (
     <>
       <h2>Plan with your own data</h2>
       {possible.length === 0 && (can("connect")
-        ? <p>Connect your ERP and your workforce planner or TMS on the <a href={link("/systems")}>Your systems</a> page.</p>
-        : <div className="note once"><p>Your ERP and your workforce planner or TMS are not connected yet. Ask an Integrator or Admin of this workspace, and send them this link:</p>
+        ? <p>Connect your business systems on the <a href={link("/systems")}>Your systems</a> page.</p>
+        : <div className="note once"><p>No business system is connected yet. Ask an Integrator or Admin of this workspace, and send them this link:</p>
           <button onClick={() => navigator.clipboard.writeText(`${location.origin}/${link("/systems")}`).then(() => setCopied(true)).catch(() => undefined)}>
             {copied ? "Copied" : "Copy link"}</button></div>)}
       {possible.length > 0 && <ul className="examples own">{possible.map(({ r, others }) =>

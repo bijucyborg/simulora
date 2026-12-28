@@ -39,7 +39,7 @@ services:
 
   example-data:  # fills the ERP, moves its dates to next week and connects all three systems; then ends
     image: or-simul:${OR_SIMUL_VERSION:-dev}
-    command: ["sh", "-c", "python /demo/seed_erp.py && python /demo/connect.py"]
+    command: ["sh", "-c", "python /demo/seed_erp.py && python /demo/connect_systems.py"]
     environment:
       PYTHONPATH: /srv
       DB_HOST: postgres

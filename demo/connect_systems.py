@@ -6,6 +6,7 @@ from fastapi import HTTPException
 
 from app.access import Access
 from app.config import Settings
+from app.connections import Choice, choose, list_collections
 from app.db import make_engine, make_sessions
 from app.models import FIRST
 from app.systems import SystemInput, list_systems, save_system, try_system
@@ -27,7 +28,10 @@ async def main():
             system = SystemInput(name=name, kind=kind, settings=where, secret=secret)
             print(name, "-", (await try_system(system, at))["message"])
             if name not in have:
-                await save_system(system, at)
+                made = await save_system(system, at)
+                if kind == "odoo":  # what the page would suggest
+                    found = await list_collections(made["id"], at)
+                    await choose(made["id"], Choice(collections=[c["id"] for c in found if c["chosen"]]), at)
     except HTTPException as error:
         raise SystemExit(f"Could not connect the example systems: {error.detail}") from None
     finally:

@@ -9,7 +9,6 @@ dependencies = [
   "asyncpg",
   "azure-identity",
   "cryptography",
-  "dlt",
   # No Intel macOS wheels from 49 on; affects local development only.
   "cryptography<49; sys_platform == 'darwin' and platform_machine == 'x86_64'",
   "fastapi",
@@ -31,6 +30,9 @@ dependencies = [
   "duckdb>=2.0.1",
   "argon2-cffi>=25.1.0",
   "authlib>=1.10.0",
+  "python-tds>=1.17.1",
+  "certifi>=2026.11.20",
+  "pyopenssl>=26.2.0",
 ]
 
 [dependency-groups]

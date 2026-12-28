@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Composer } from "./Composer";
+import { ConnectSystem } from "./Connect";
 import { useLink, useMe } from "./me";
 import type { How, Message, ModelState } from "./types";
+import { UploadFile } from "./Upload";
 
 export interface Pending { text: string; steps: string[]; busy: boolean; began: number; problem?: string }
 
@@ -22,6 +24,28 @@ function HowIt({ how }: { how: How }) {
   );
 }
 
+/** Data is missing: bring it in without leaving the chat. Passwords go to the service, never into the conversation. */
+function BringData({ onAsk, onSystems }: { onAsk: (text: string) => void; onSystems: () => void }) {
+  const { can } = useMe();
+  const link = useLink();
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const done = (text: string) => { onSystems(); onAsk(text); };
+  if (open) return <div className="card"><ConnectSystem onDone={(name) => { setOpen(false); if (name) done(`I connected ${name}.`); }} /></div>;
+  return (
+    <div className="card">
+      <p>An Excel or CSV file is enough to start.</p>
+      <div className="actions">
+        {can("upload") && <UploadFile primary onDone={(name) => done(`I uploaded ${name}.`)} />}
+        {can("connect") ? <button onClick={() => setOpen(true)}>Connect a system</button>
+          : <button onClick={() => navigator.clipboard.writeText(`${location.origin}/${link("/systems")}`).then(() => setCopied(true)).catch(() => undefined)}>
+            {copied ? "Link copied" : "Copy a link for your Integrator"}</button>}
+      </div>
+      {!can("connect") && <p className="quiet">Systems are connected by an Integrator or Admin of this workspace. Send them the link.</p>}
+    </div>
+  );
+}
+
 function Elapsed({ since }: { since: number }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -31,9 +55,9 @@ function Elapsed({ since }: { since: number }) {
   return <span className="quiet" aria-hidden="true">{Math.max(0, Math.round((now - since) / 1000))} s</span>;
 }
 
-export function Chat({ messages, pending, model, suggestions, onAsk, onStop }: {
+export function Chat({ messages, pending, model, suggestions, onAsk, onStop, onSystems }: {
   messages?: Message[]; pending?: Pending; model: ModelState | null; suggestions: string[];
-  onAsk: (text: string) => void; onStop: () => void;
+  onAsk: (text: string) => void; onStop: () => void; onSystems: () => void;
 }) {
   const { can, person, workspace } = useMe();
   const link = useLink();
@@ -70,6 +94,11 @@ export function Chat({ messages, pending, model, suggestions, onAsk, onStop }: {
               <div className="note filled"><strong>Nobody gave me these values, so I filled them in</strong>
                 <ul>{m.assumed.map((a) => <li key={a}>{a}</li>)}</ul>
                 <p>They are marked under “What it assumes”. Correct them there or tell me here.</p></div>)}
+            {!!m.found?.length && <div className="note found"><strong>What I found</strong><ul>{m.found.map((f) => <li key={f}>{f}</li>)}</ul></div>}
+            {!!m.steps?.length && <details className="how"><summary>Under the hood</summary>
+              <ul className="steps">{m.steps.map((x) => <li key={x}>{x}</li>)}</ul>
+              <p>or-simul wrote these steps down from what it really does with your data.</p></details>}
+            {m.connect && i === messages.length - 1 && !pending && can("plan") && <BringData onAsk={onAsk} onSystems={onSystems} />}
             {!!m.choices?.length && i === messages.length - 1 && !pending && can("plan") && (
               <div className="choices" role="group" aria-label="Answers">
                 {[...m.choices, "Not sure, you choose"].map((c) => <button key={c} onClick={() => onAsk(c)}>{c}</button>)}

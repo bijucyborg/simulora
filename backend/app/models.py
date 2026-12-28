@@ -13,7 +13,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 FIRST = uuid.UUID(int=1)  # the organisation of this installation, and its first workspace
-WALLED = ("model_settings", "conversations", "systems", "scenarios", "runs", "activity")
+WALLED = ("model_settings", "conversations", "systems", "uploads", "data_sets", "scenarios", "runs", "activity")
 
 
 class Base(DeclarativeBase):
@@ -114,6 +114,7 @@ class Conversation(Base):
     turns: Mapped[int] = mapped_column(default=0)
     history: Mapped[list] = mapped_column(default=list)  # what the model sees
     messages: Mapped[list] = mapped_column(default=list)  # what the user sees
+    draft: Mapped[dict | None]  # data matched so far, before it becomes a scenario
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
@@ -126,7 +127,28 @@ class System(Base):
     kind: Mapped[str] = mapped_column(String(50))
     settings: Mapped[dict]
     secret: Mapped[bytes]
+    readable: Mapped[list | None]  # what the assistant may read by itself, as {id, label}; nothing until somebody chooses
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Upload(Base):
+    """The content of an uploaded file, which is otherwise a system like any other."""
+    __tablename__ = "uploads"
+    system_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("systems.id", ondelete="CASCADE"), primary_key=True)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
+    content: Mapped[bytes]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class DataSet(Base):
+    """How the data for a kind of plan was found in the connected systems, confirmed by a person and used again."""
+    __tablename__ = "data_sets"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    request: Mapped[dict]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    used_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
 class SavedScenario(Base):

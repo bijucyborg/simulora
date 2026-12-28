@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
-from . import auth, chat, plans, sso, systems, workspaces
+from . import auth, chat, connections, plans, sso, systems, workspaces
 from .access import SignedIn, public
 from .auth import offer_setup
 from .config import Settings
@@ -47,7 +47,7 @@ def create_app(settings: Settings | None = None, model=None) -> FastAPI:
         await engine.dispose()
 
     app = FastAPI(title="or-simul", lifespan=lifespan)
-    for part in (auth, sso, workspaces, chat, plans, systems):
+    for part in (auth, sso, workspaces, chat, plans, systems, connections):
         app.include_router(part.router)
     head = ScriptDirectory.from_config(alembic_config()).get_current_head()
 

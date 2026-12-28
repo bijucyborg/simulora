@@ -33,7 +33,7 @@ export interface LoadData {
 }
 interface ScenarioBase {
   id: string; name: string; parent_id: string | null; assumptions: Section[]; caution: string;
-  origin: { systems: string[]; read_at: string; notes: string[] } | null;
+  origin: { systems: string[]; read_at: string; notes: string[]; steps?: string[] } | null;
   people_from?: { system: string; read_at: string } | null;
   run: { id: string; status: RunStatus; error: string | null } | null;
 }
@@ -78,6 +78,8 @@ export interface Step { did: string; by: string; seconds: number; run_id: string
 export interface How { steps: Step[]; numbers_checked: number; model: string; model_calls: number; tokens: number }
 export interface Message {
   role: "user" | "assistant"; text: string; by?: string; unverified_numbers?: string[]; assumed?: string[]; choices?: string[]; how?: How;
+  /** What was understood from the data, in the words of the assistant, and the exact steps, written by the service. */
+  found?: string[]; steps?: string[]; connect?: boolean;
 }
 export interface Conversation { id: string; title: string; created_at: string }
 export interface Comparison {
@@ -90,9 +92,13 @@ export interface ModelChoice {
 export interface ModelState { configured: boolean; choice?: ModelChoice; has_key?: boolean }
 export interface Change { op: "set"; path: string; value: string }
 export interface DataSet { path: string; fields: Record<string, string> }
-export interface Kind_ { kind: string; title: string; role: "erp" | "workforce" | "transport"; needs: string[]; mapping: Record<string, DataSet> }
+export interface Kind_ { kind: string; title: string; role: "erp" | "workforce" | "transport" | "any"; needs: string[]; mapping: Record<string, DataSet> }
 export interface System {
   id: string; name: string; kind: string; title: string; role: Kind_["role"];
-  settings?: { url: string; database: string; username: string; mapping: Record<string, DataSet> };
+  readable: number | null; explorable: boolean;
+  settings?: { url: string; host: string; port: number | null; tls: boolean; database: string; username: string; sign_in: SignIn;
+    description: string; paths: string[]; mapping: Record<string, DataSet> };
 }
+export interface SignIn { how: "bearer" | "header" | "basic" | "oauth" | "none"; username: string; header: string; token_url: string; scope: string }
+export interface SavedData { id: string; name: string; steps: string[]; works: boolean; used_at: string }
 export interface PlanWish { pack: PackName; erp_id: string; other_id: string; start: string; days: number }

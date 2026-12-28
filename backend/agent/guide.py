@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import re
 from dataclasses import dataclass, field, replace
 from datetime import date
 from zoneinfo import ZoneInfo
@@ -17,6 +16,7 @@ from pydantic_ai.capabilities import PrepareOutputTools, PrepareTools
 from pydantic_ai.tools import ToolDefinition
 
 from connect import Connection, ConnectProblem, short
+from connect.mask import masked
 from connect.shape import Match, ShapeProblem, shape
 from engine.standalone import Tested, test_process
 from model.build import PlanSettings, QueueSettings, Unclear, queue_model, work_plan
@@ -183,20 +183,9 @@ def _told(s: State, result: object) -> object:
     return result
 
 
-PERSONAL = re.compile(r"e-?mail|phone|mobil|street|birth|geburt|address|adresse|\bssn\b|iban|passport|private", re.IGNORECASE)
-NAMES = re.compile(r"name|vorname|nachname|display|label", re.IGNORECASE)
-PEOPLE = re.compile(r"employ|worker|person|staff|people|team|mitarbeit|personal|user|\bhr\b|hr\.|colleague|crew|nurse|driver", re.IGNORECASE)
-
-
 def _masked(s: State, collection: str, field_name: str, value: object) -> object:
     """Names and private details never reach the AI model."""
-    if value in (None, "") or not isinstance(value, str):
-        return value
-    if PERSONAL.search(field_name):
-        return "(hidden)"
-    if PEOPLE.search(field_name) and NAMES.search(field_name) or PEOPLE.search(collection) and NAMES.search(field_name):
-        return s.people.setdefault(value, f"Person {len(s.people) + 1}")
-    return value
+    return masked(s.people, collection, field_name, value)
 
 
 def _connection(s: State, name: str) -> Connection:

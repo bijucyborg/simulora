@@ -14,9 +14,11 @@ RUN uv sync --frozen --no-dev --no-cache
 COPY backend/agent agent
 COPY backend/app app
 COPY backend/blocks blocks
+COPY backend/connect connect
 COPY backend/data data
 COPY backend/engine engine
 COPY backend/migrations migrations
+COPY backend/model model
 COPY backend/packs packs
 COPY backend/sim sim
 COPY LICENSE NOTICE ./

@@ -12,6 +12,8 @@ from urllib.parse import urljoin, urlsplit
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
+from connect.web import SignIn
+
 from . import DataProblem
 
 CONNECTOR_URL = os.environ.get("CONNECTOR_URL", "http://127.0.0.1:8100")
@@ -33,7 +35,13 @@ class DataSet(BaseModel):
 
 class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    url: str = Field(max_length=500)
+    url: str = Field(default="", max_length=500)
+    host: str = Field(default="", max_length=253, pattern=r"^[A-Za-z0-9_.:-]*$", description="For databases")
+    port: int | None = Field(default=None, ge=1, le=65535)
+    tls: bool = True
+    sign_in: SignIn = Field(default_factory=SignIn)
+    description: str = Field(default="", max_length=500, description="Where the OpenAPI description is, if not openapi.json")
+    paths: list[str] = Field(default_factory=list, max_length=50, description="What to read, if there is no description")
     database: str = Field(default="", max_length=200)
     username: str = Field(default="", max_length=200)
     mapping: dict[str, DataSet] = Field(default_factory=dict)
@@ -41,6 +49,8 @@ class Settings(BaseModel):
     @field_validator("url")
     @classmethod
     def _address(cls, value: str) -> str:
+        if not value.strip():
+            return ""
         parts = urlsplit(value.strip())
         if parts.scheme not in ("http", "https") or not parts.hostname or parts.username or parts.password:
             raise ValueError("Enter a full address, such as https://erp.example.org, without a password in it.")
@@ -55,9 +65,9 @@ class Settings(BaseModel):
 
 class Kind(BaseModel):
     title: str
-    role: Literal["erp", "workforce", "transport"]
+    role: Literal["erp", "workforce", "transport", "any"]
     needs: list[str]
-    check: str  # the data set read to test a connection
+    check: str = ""  # the data set read to test a connection
     mapping: dict[str, DataSet] = Field(default_factory=dict)
 
 
@@ -65,8 +75,8 @@ ODOO_SHIFT = ["company", "outgoing", "incoming", "products", "boms", "bom_lines"
 ODOO_LOAD = ["company", "outgoing", "deliveries", "partners", "products", "packagings", "package_types"]
 
 KINDS = {
-    "odoo": Kind(title="Odoo", role="erp", needs=["database", "username"], check="company"),
-    "rest_workforce": Kind(title="Workforce planner (REST)", role="workforce", needs=[], check="shifts", mapping={
+    "odoo": Kind(title="Odoo", role="erp", needs=["url", "database", "username"], check="company"),
+    "rest_workforce": Kind(title="Workforce planner (REST)", role="workforce", needs=["url"], check="shifts", mapping={
         "people": DataSet(path="/api/employees", fields={
             "id": "employeeNumber", "name": "displayName", "skills": "qualifications",
             "hours_per_week": "contract.hoursPerWeek", "cost_per_hour": "cost.perHour", "currency": "cost.currency"}),
@@ -75,7 +85,7 @@ KINDS = {
         "shifts": DataSet(path="/api/shift-patterns", fields={
             "id": "code", "name": "label", "start": "startsAt", "end": "endsAt", "break_minutes": "breakMinutes"}),
         "stations": DataSet(path="/api/work-areas", fields={"id": "code", "name": "label", "places": "places"})}),
-    "rest_tms": Kind(title="Transport management (REST)", role="transport", needs=[], check="equipment", mapping={
+    "rest_tms": Kind(title="Transport management (REST)", role="transport", needs=["url"], check="equipment", mapping={
         "departures": DataSet(path="/v2/departures?from={from}&to={to}", fields={
             "id": "departureNo", "name": "title", "mode": "transportMode", "destination": "destination.code",
             "leaves": "etd", "arrives": "eta", "capacity": "freeUnits", "delay_minutes": "averageDelayMinutes",
@@ -83,6 +93,12 @@ KINDS = {
         "equipment": DataSet(path="/v2/equipment", fields={
             "id": "code", "name": "label", "length_mm": "inside.length", "width_mm": "inside.width",
             "height_mm": "inside.height", "payload_kg": "payloadKg"})}),
+    # These hold anything. The assistant finds out what, within what an Integrator allows.
+    "rest": Kind(title="Web service (REST)", role="any", needs=["url", "sign_in"]),
+    "odata": Kind(title="OData service, such as SAP or Dynamics", role="any", needs=["url", "sign_in"]),
+    "postgres": Kind(title="PostgreSQL database", role="any", needs=["host", "database", "username"]),
+    "sqlserver": Kind(title="SQL Server database", role="any", needs=["host", "database", "username"]),
+    "file": Kind(title="File", role="any", needs=[]),
 }
 IN_PRICE = {"price_type", "price", "currency"}  # these are looked up in each entry of "prices"
 

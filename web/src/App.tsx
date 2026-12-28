@@ -99,7 +99,10 @@ export function App() {
     setPending((all) => ({ ...all, [c]: { text, steps: [], busy: true, began: Date.now() } }));
     try {
       await chat(c, text, (step) => update((p) => ({ ...p, steps: [...p.steps, step] })), stop.signal);
-      await Promise.all([loadMessages(c), loadScenarios(c), loadList()]);
+      await Promise.all([loadScenarios(c), loadList()]);
+      const { messages: found } = await get<{ messages: Message[] }>(`~/conversations/${c}`);
+      // Both at once, or the question would show twice for a moment.
+      setMessages((all) => ({ ...all, [c]: found }));
       setPending(({ [c]: _, ...rest }) => rest);
     } catch (error) {
       update((p) => ({ ...p, busy: false, problem: stop.signal.aborted ? "Stopped." : message(error) }));
@@ -176,8 +179,8 @@ export function App() {
         </section>}
         {at.page === "settings" && me.can("admin") && <Settings model={model} onSaved={loadModel} />}
         {at.page === "systems" && <Systems onChanged={() => guard(loadSystems)} />}
-        {at.page === "start" && <Start packs={packs} model={model} systems={systems} onPlan={fromSystems} onAsk={ask} onDemo={demo} />}
-        {id && <Chat key={id} messages={messages[id]} pending={pending[id]} model={model} onAsk={ask}
+        {at.page === "start" && <Start packs={packs} model={model} systems={systems} onPlan={fromSystems} onSystems={() => guard(loadSystems)} onAsk={ask} onDemo={demo} />}
+        {id && <Chat key={id} onSystems={() => guard(loadSystems)} messages={messages[id]} pending={pending[id]} model={model} onAsk={ask}
           onStop={() => stops.current[id]?.abort()}
           suggestions={packs.find((p) => p.name === scenarios[id]?.[0]?.pack)?.questions ?? []} />}
         {id && !!scenarios[id]?.length &&

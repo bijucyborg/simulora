@@ -8,7 +8,7 @@ Chat-first, open-source planning (OR-Tools) and simulation (SimPy). Apache-2.0.
 - Each pack has `schema`, `validate`, `solve`, `simulate`, `verify`, `demo/`. `verify.py` must not import from `solve.py`.
 - Every plan produced in a test goes through `verify`. When the simulation contradicts the plan, suspect the model first.
 - Connector packages must be Apache-2.0; other dependencies must pass `scripts/check_licenses.py`. Never add an
-  exception to `licenses/policy.toml` without reading the licence. Do not use dltHub "context" pages, toolkits or add-ons.
+  exception to `licenses/policy.toml` without reading the licence.
 - Connectors expose allowlisted **read** actions only. The packages also contain create, update and delete actions.
 - **Never log, return or store a raw connector error.** Odoo's contains the password. Pass on a cleaned message only.
 - Demo data is invented. Do not copy from other repositories or name real organisations.
@@ -83,17 +83,33 @@ Chat-first, open-source planning (OR-Tools) and simulation (SimPy). Apache-2.0.
   as the reason for an absence.
 - A stored password is only used for the same address, database and user (`app/systems.py`, `_complete`).
 - Links between systems: ERP work centre code = work area code; ERP contact reference = TMS destination code.
+- `sources.py` also holds the settings and kinds of all connections.
 - `demo/systems.py` stands in for a workforce planner and a TMS. Always say so when showing it. Only Odoo 18 with a
   password has been run for this; the path for API keys (Odoo 19) is written but not tested here.
 - Purchased parts are taken when a kit is started. `shortages.py` gives the exact number missing.
 - The load plan does not know that the shift plan may finish fewer kits.
 - Tests use `tests/data/*.json`, recorded from the example. `web/e2e/systems.spec.ts` needs the example running.
 
-## From a prompt to a tested simulation (trial; `backend/connect/`, `backend/model/`, `backend/agent/guide.py`)
+## Connections (`backend/connect/`, `backend/app/connections.py`, `backend/agent/matching.py`)
 
-- Not wired into the service yet. `connect/`, `model/tables.py` and `agent/guide.py` must not name any system, record type
-  or example; a test checks this.
-- `connect/shape.py` turns a fixed list of steps into DuckDB queries. Values are always parameters, never query text.
+- Every connection offers the same: `collections`, `count`, `fields`, `rows`. `connect/` and `model/tables.py` must not name any
+  system, record type or example; a test checks this. A new kind needs an entry in `KINDS` and in `connections.connect`.
+- Every web request goes through `net.web_client`, which connects to the address it checked; databases use `net.look_up` likewise.
+  Redirects are not followed, and a next page on another address is refused. Say so when a list is incomplete; never pass it on.
+- People and the assistant never write queries. `connect/shape.py` turns a fixed list of steps into DuckDB queries.
+  Values are always parameters, never query text.
+- The assistant sees a system only through `connections.limited`: what an Integrator ticked (`systems.readable`). `choose.py` only
+  suggests. Uploaded files and listed paths need no choice. Another address or account clears the choice.
+- `connect/mask.py` hides names and private details in examples, by field name, so it can miss some.
+- What was matched is kept in `conversations.draft`. `build_from_data` refuses until the user has seen it (`ask_user` about "data").
+  After that it is saved in `data_sets` and used again without searching. "Under the hood" is written by `explain.py`, not the model.
+- A file with the same name replaces the old one, so that saved matches read the new content.
+- Matched data can only become a shift plan so far. The fixed readers in `data/` stay until load planning is made of blocks (step 6).
+- Database tests also want `TEST_MSSQL_PORT` (SQL Server 2022, `sa` / `Test-pass-1`).
+
+## From a prompt to a tested simulation (trial; `backend/model/`, `backend/agent/guide.py`)
+
+- `agent/guide.py` is the trial and is not part of the service. Queues (`queue_model`) are not wired into the service yet.
 - `model/build.py` turns business tables into blocks or into a stand-alone simulation.
 - Gemini refuses tool schemas with many limits; `_lighter` removes them and our own validation enforces them.
 - Live trial: `backend/.venv/bin/python evals/trial.py [vans|kits|workshop|desk]`. `kits` needs the example systems and

@@ -88,7 +88,7 @@ class Api(RestConnection):
 
 
 async def test_web_api():
-    c = Api("Api", "https://api.example/v1", SecretStr("secret-key"), "/openapi.json")
+    c = Api("Api", "https://api.example/v1", SecretStr("secret-key"), description="/openapi.json")
     assert [x.id for x in await c.collections()] == ["/v1/things", "/v1/away", "/v1/bad"]
     assert await c.rows("/v1/things") == [{"a.b": 1}, {"a.b": 2}]
     for path, text in (("/v1/away", "another address"), ("/other", "nothing called"), ("/v1/bad", "answer 500")):

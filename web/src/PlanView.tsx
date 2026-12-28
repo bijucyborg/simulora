@@ -87,6 +87,7 @@ export function PlanView({ scenarios, busy, reload }: { scenarios: Scenario[]; b
         <details className="origin">
           <summary>From {s.origin.systems.join(" and ")}, read {madeAt(s.origin.read_at)}</summary>
           <ul>{s.origin.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+          {!!s.origin.steps?.length && <details className="how"><summary>Under the hood</summary><ul className="steps">{s.origin.steps.map((x) => <li key={x}>{x}</li>)}</ul></details>}
           {mayPlan && <button disabled={reading} onClick={async () => {
             setReading(true);
             await send(`~/scenarios/${s.id}/refresh`).then(reload).catch((e: Error) => setProblem(e.message));

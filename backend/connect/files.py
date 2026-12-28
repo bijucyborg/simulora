@@ -3,9 +3,12 @@ from __future__ import annotations
 
 import csv
 import io
+import zipfile
 from datetime import date, datetime, time
 
 from . import MAX_ROWS, Collection, ConnectProblem, Field, seen_fields
+
+MAX_UNPACKED = 100_000_000  # a small file can unpack to an enormous one
 
 
 def _plain(value: object) -> object:
@@ -37,10 +40,15 @@ class FileConnection:
             if name.lower().endswith((".xlsx", ".xlsm")):
                 from openpyxl import load_workbook
 
+                if sum(x.file_size for x in zipfile.ZipFile(io.BytesIO(content)).infolist()) > MAX_UNPACKED:
+                    raise ValueError
                 book = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
                 self.sheets = {s.title: _table(s.iter_rows(values_only=True)) for s in book.worksheets}
             else:
-                text = content.decode("utf-8-sig")
+                try:
+                    text = content.decode("utf-8-sig")
+                except UnicodeDecodeError:
+                    text = content.decode("cp1252")  # what Excel writes on Windows
                 dialect = csv.Sniffer().sniff(text[:5000], ",;\t|")
                 self.sheets = {name: _table(csv.reader(io.StringIO(text), dialect))}
         except Exception:  # noqa: BLE001 - many kinds of damage, one message

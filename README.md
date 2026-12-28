@@ -3,8 +3,8 @@
 Describe an operations problem in plain language and get a plan you can trust. Open source, Apache-2.0.
 
 **Status: early development.** Shift planning and load planning work in the browser, with a chat assistant. People sign
-in, and work in workspaces with roles. The service only listens on this machine: see "Hosting". An ERP (Odoo) can be connected, and a workforce
-planner and a TMS through their REST interfaces. Files cannot be uploaded yet.
+in, and work in workspaces with roles. The service only listens on this machine: see "Hosting". The assistant can find what it needs in
+Excel and CSV files, Odoo, PostgreSQL, SQL Server, and REST and OData services.
 
 ## Run it
 
@@ -45,6 +45,17 @@ Things to show:
 The dates are always next week. Start `example-data` again to move them:
 `docker compose -f compose.yaml -f compose.demo.yaml up example-data`. Never use this Odoo for real data.
 
+### Your own data
+
+Upload a file in the chat or on "Your systems", or connect a system there. Then say what you need. The assistant looks for the
+data, says what it found, and plans after you confirm. The next plan reads fresh data in the same way without asking.
+
+- Data is only read, never changed. Use an account that can only read.
+- After connecting a system, choose what the assistant may read. It sees field names and a few example values, with names of
+  people and private details hidden where the field name gives them away. These examples go to the AI model you chose.
+- Data found this way becomes a shift plan. Shipments still need the ERP and the TMS of the example above.
+- If you host this for others, set `BLOCK_PRIVATE_NETWORKS=true`, so that nobody can reach your internal network through it.
+
 ### People, workspaces and roles
 
 Everyone has a personal workspace that nobody else can open, not even the owner of the installation. Admins of a team
@@ -54,8 +65,8 @@ that works once; no mail server is needed. The same page makes links for forgott
 | Role | May |
 |---|---|
 | Viewer | See plans and chats, download them |
-| Planner | Also chat, make and change plans, read data from connected systems |
-| Integrator | See plans, connect business systems |
+| Planner | Also chat, make and change plans, upload files, read data from connected systems |
+| Integrator | See plans, upload files, connect business systems and choose what may be read |
 | Admin | Everything, including members and the AI model |
 
 The first account owns the installation: it can also set up company sign-in (OpenID Connect) under
