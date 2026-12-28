@@ -60,6 +60,7 @@ class Pack:
     demo: Callable
     questions: list[str]
     tests: Callable = lambda s, plan, reliability, settings: []  # what else is tested before anybody sees a plan
+    people: Callable = lambda s: []  # names of real people in a scenario, which the assistant must never make up
 
 
 PACKS: dict[str, Pack] = {
@@ -74,7 +75,8 @@ PACKS: dict[str, Pack] = {
         "Who works which shift at which station so that kits are packed on time.",
         shift_schema.Scenario, shift_schema.Plan, shift_validate, shift_solve, shift_verify, shift_checked, shift_simulate, shift_varied,
         ShiftSettings, shift_figures, SHIFT_NOTE, SHIFT_CAUTION, shift_assumptions,
-        lambda plan: plan.status != "no_solution", shift_demo.scenario, shift_demo.QUESTIONS, shift_tests),
+        lambda plan: plan.status != "no_solution", shift_demo.scenario, shift_demo.QUESTIONS, shift_tests,
+        lambda s: [w.name for w in s.workers]),
 }
 
 

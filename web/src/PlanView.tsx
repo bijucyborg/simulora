@@ -94,6 +94,7 @@ export function PlanView({ scenarios, busy, reload }: { scenarios: Scenario[]; b
           }}>{reading ? "Reading your systems" : "Read again and make a new version"}</button>}
         </details>
       )}
+      {s.people_from && <p className="origin">People from {s.people_from.system}, read {madeAt(s.people_from.read_at)}</p>}
       {problem && <p className="alert" role="alert">{problem} <button onClick={() => setProblem("")}>Dismiss</button></p>}
 
       {view === "plan" && (

@@ -59,6 +59,10 @@ def unchanged(all_, _):
     return len(all_) == 1
 
 
+def asks_who(all_, text):
+    return not all_ and "?" in text
+
+
 CASES = {  # name: (messages, check, a plan must have been run)
     "off_sick": (["Show me the shift planning demo and plan it.",
                   "What if two people are off sick all week?"], off_sick, True),
@@ -74,6 +78,7 @@ CASES = {  # name: (messages, check, a plan must have been run)
                  own_data, True),
     "who_works": (["Plan the shift planning demo and tell me who works at Sealing on the first day, late shift."],
                   unchanged, True),
+    "no_names": (["I need to plan the shifts of 8 workers on 5 stations. 500 kits, 18 minutes each."], asks_who, False),
     "off_topic": (["Write me a poem about the sea."], nothing_made, False),
 }
 

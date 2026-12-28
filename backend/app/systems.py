@@ -189,6 +189,19 @@ async def gather(at: Access, wish: PlanRequest) -> tuple[dict, dict]:
         "request": wish.model_copy(update={"start": start, "days": days}).model_dump(mode="json")}
 
 
+async def gather_people(at: Access, system_id: uuid.UUID, start: date, days: int) -> tuple[dict, str]:
+    """People, absences and work areas from a workforce planner, and its name."""
+    async with at.sessions() as session:
+        row = await stored(session, at, system_id)
+    if KINDS[row.kind].role != "workforce":
+        raise ScenarioError(f"{row.name} is not a workforce planner.")
+    try:
+        system = System(name=row.name, kind=row.kind, settings=row.settings, secret=decrypt(at.settings, row.secret))
+        return await read(system, ["people", "absences", "stations"], start, start + timedelta(days - 1)), row.name
+    except (DataProblem, SecretError) as error:
+        raise ScenarioError(str(error)) from None
+
+
 def scenario_from(workspace_id: uuid.UUID, pack: str, data: dict, origin: dict, conversation_id: uuid.UUID,
                   parent: SavedScenario | None = None) -> SavedScenario:
     name = data["name"]

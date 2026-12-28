@@ -2,6 +2,7 @@
 import asyncio
 import json
 import os
+from pathlib import Path
 
 import pytest
 from conftest import as_owner
@@ -168,3 +169,78 @@ def test_model_key_is_encrypted_and_never_moves(settings, client, monkeypatch):
             await connection.close()
 
     assert b"sk-secret" not in asyncio.run(stored())
+
+
+NAMES = ["Lars Hansen", "Mette Nielsen", "Freja Berg"]
+ASK = ("ask_user", {"question": "Who works?", "choices": ["Read them from Staff", "Number them"], "about": "people"})
+
+
+def kits(names, start="2027-01-04"):
+    """What the assistant once made of "8 workers on 5 stations, 500 kits", made smaller."""
+    return ("create_scenario", {"pack": "shift_planning", "data_json": json.dumps({
+        "name": "Denmark", "start_date": start, "days": 5, "currency": "EUR",
+        "shifts": [{"id": "day", "name": "Day", "start_minute": 480, "duration_minutes": 480, "break_minutes": 30}],
+        "stations": [{"id": "s1", "name": "Station 1", "seats": 3}],
+        "workers": [{"id": f"w{i}", "name": n, "skills": ["s1"], "hourly_cost_cents": 18500} for i, n in enumerate(names)],
+        "kits": [{"id": "k", "name": "Kit", "steps": [{"station_id": "s1", "minutes_per_unit": 18}]}],
+        "orders": [{"id": "o", "kit_id": "k", "quantity": 40, "due_day": 4}]})})
+
+
+def test_people_are_never_made_up(signed_app):
+    numbered = [f"Person {i}" for i in range(1, 4)]
+    script = Script(kits(NAMES), kits(numbered), ASK)
+    conversation, events, saved = chat(signed_app, script, "Plan 3 workers, 40 kits, 18 minutes each")
+    assert "Lars Hansen" in script.retries[0] and "do not know who" in script.retries[1]
+    assert events[-1][1]["text"] == "Who works?" and saved["scenarios"] == []
+    after = Script(kits(numbered, "2025-05-19"), kits(numbered), lambda r: ("update_scenario", {
+        "scenario_id": r[1]["scenario_id"], "changes": [{"op": "set", "path": "workers[w0].name", "value": '"Lars Hansen"'}]}),
+        lambda r: ("run_plan", {"scenario_id": r[1]["scenario_id"]}), "Done.")
+    _, events, saved = chat(signed_app, after, "Number them", conversation=conversation)
+    assert "in the past" in after.retries[0] and "Lars Hansen" in after.retries[1]
+    assert [s["name"] for s in saved["scenarios"]] == ["Denmark"]
+    told = events[-1][1]["assumed"]
+    assert "People: Cost per hour" in told and "Shifts" in told and "Orders: Kits" not in told
+    assert saved["messages"][-1]["assumed"] == told
+    with signed_app() as client:
+        [s] = client.get(f"~/conversations/{conversation}/scenarios").json()
+        marked = {e["path"] for x in s["assumptions"] for r in x["rows"] for e in r["entries"] if e["assumed"]}
+        assert "workers[w0].hourly_cost_cents" in marked and "orders[o].quantity" not in marked
+        new = client.post(f"~/scenarios/{s['id']}/changes", json={"changes": [
+            {"op": "set", "path": "workers[w0].hourly_cost_cents", "value": "19000"}]}).json()["scenario_id"]
+        s = next(x for x in client.get(f"~/conversations/{conversation}/scenarios").json() if x["id"] == new)
+        now = {e["path"] for x in s["assumptions"] for r in x["rows"] for e in r["entries"] if e["assumed"]}
+        assert marked - now == {"workers[w0].hourly_cost_cents"}  # a person has given it
+
+
+def test_people_come_from_the_workforce_planner(signed_app, monkeypatch):
+    from app import systems
+
+    records = json.loads((Path(__file__).parents[1] / "data" / "shift.json").read_text())["other"]
+
+    async def read(system, datasets, first, last):
+        return {k: records[k] for k in datasets}
+    monkeypatch.setattr(systems, "read", read)
+    with signed_app() as client:
+        system = client.post("~/systems", json={"name": "Staff", "kind": "rest_workforce", "secret": "k",
+                                                "settings": {"url": "https://hr.example"}}).json()["id"]
+    seen = []
+
+    def ask(request):
+        seen.append(request.messages[0].content[0].text)
+        return use(*ASK)
+
+    conversation, _, _ = chat(signed_app, ask, "Plan 40 kits, 18 minutes each")
+    assert '"Staff"' in seen[0] and "Today is" in seen[0]
+    area = records["stations"][0]
+    fill = lambda r, **kw: ("use_people_from_system", {"scenario_id": r[1]["scenario_id"], "system_id": system, **kw})
+    script = Script(kits(["Person 1"]), fill, lambda r: fill(r, stations={area["name"]: "s1"}),
+                    lambda r: fill(r, everyone_can_do_everything=True, only=[records["people"][0]["name"]]), "Done.")
+    chat(signed_app, script, "Read them from Staff", conversation=conversation)
+    assert area["name"] in script.retries[0]  # nobody matches "Station 1": it is told which areas there are
+    _, _, trained, one = script.results
+    can = {p["name"] for p in records["people"] if area["id"] in p["skills"]}
+    assert set(trained["names"]) == can and not [x for x in trained["filled_in_by_you"] if x.startswith("People")]
+    assert one["people_used"] == 1
+    with signed_app() as client:
+        s = client.get(f"~/conversations/{conversation}/scenarios").json()[-1]
+        assert s["people_from"]["system"] == "Staff"

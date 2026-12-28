@@ -8,6 +8,7 @@ export interface Entry {
   value: unknown;
   min: number | null;
   max: number | null;
+  assumed?: boolean;
 }
 export interface Section { title: string; help: string; rows: { label: string; entries: Entry[] }[] }
 export interface Pack { name: PackName; title: string; about: string; questions: string[] }
@@ -33,6 +34,7 @@ export interface LoadData {
 interface ScenarioBase {
   id: string; name: string; parent_id: string | null; assumptions: Section[]; caution: string;
   origin: { systems: string[]; read_at: string; notes: string[] } | null;
+  people_from?: { system: string; read_at: string } | null;
   run: { id: string; status: RunStatus; error: string | null } | null;
 }
 export type Scenario = ScenarioBase & (
@@ -75,7 +77,7 @@ export interface Step { did: string; by: string; seconds: number; run_id: string
 /** What the assistant did for one answer, written by the service and not by the AI model. */
 export interface How { steps: Step[]; numbers_checked: number; model: string; model_calls: number; tokens: number }
 export interface Message {
-  role: "user" | "assistant"; text: string; by?: string; unverified_numbers?: string[]; choices?: string[]; how?: How;
+  role: "user" | "assistant"; text: string; by?: string; unverified_numbers?: string[]; assumed?: string[]; choices?: string[]; how?: How;
 }
 export interface Conversation { id: string; title: string; created_at: string }
 export interface Comparison {

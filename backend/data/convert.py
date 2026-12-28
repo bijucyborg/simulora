@@ -85,6 +85,28 @@ def _currency(erp: dict, others, name: str) -> str:
     return currency
 
 
+def staff_people(staff: dict, clock: Clock, days: int, place) -> tuple[list[dict], list[str], int]:
+    """People for a shift plan, those with no matching skill, and how many absences count. `place` turns a skill into a station id."""
+    away, absent = defaultdict(set), 0
+    for a in staff["absences"]:
+        first, last = (clock.day(a[k], f"An absence of {a['person']}") for k in ("first_day", "last_day"))
+        hit = set(range(max(first, 0), min(last, days - 1) + 1))
+        away[str(a["person"])] |= hit
+        absent += bool(hit)
+    workers, untrained = [], []
+    for x in staff["people"]:
+        skills = [found for k in x["skills"] or [] if (found := place(str(k)))]
+        if not skills:
+            untrained.append(str(x["name"]))
+            continue
+        workers.append({
+            "id": slug(x["id"]), "name": str(x["name"]), "skills": list(dict.fromkeys(skills)),
+            "hourly_cost_cents": round(number(x["cost_per_hour"], f"The cost of {x['name']}") * 100),
+            "max_weekly_minutes": round(number(x["hours_per_week"], f"The weekly hours of {x['name']}") * 60),
+            "unavailable_days": sorted(away[str(x["id"])])})
+    return workers, untrained, absent
+
+
 def shift_plan(erp: dict, staff: dict, start: date, days: int, zone: ZoneInfo) -> tuple[dict, list[str]]:
     clock, notes = Clock(start, zone), []
     products = _products(erp)
@@ -176,23 +198,7 @@ def shift_plan(erp: dict, staff: dict, start: date, days: int, zone: ZoneInfo) -
     if missing := used - {x["id"] for x in stations}:
         raise DataProblem(f"The ERP packs at {', '.join(sorted(missing))}, which the workforce planner does not know. "
                           "The codes must be the same in both systems.")
-    away, absent = defaultdict(set), 0
-    for a in staff["absences"]:
-        first, last = (clock.day(a[k], f"An absence of {a['person']}") for k in ("first_day", "last_day"))
-        hit = set(range(max(first, 0), min(last, days - 1) + 1))
-        away[str(a["person"])] |= hit
-        absent += bool(hit)
-    workers, untrained = [], []
-    for x in staff["people"]:
-        skills = [slug(k) for k in x["skills"] or [] if slug(k) in used]
-        if not skills:
-            untrained.append(str(x["name"]))
-            continue
-        workers.append({
-            "id": slug(x["id"]), "name": str(x["name"]), "skills": list(dict.fromkeys(skills)),
-            "hourly_cost_cents": round(number(x["cost_per_hour"], f"The cost of {x['name']}") * 100),
-            "max_weekly_minutes": round(number(x["hours_per_week"], f"The weekly hours of {x['name']}") * 60),
-            "unavailable_days": sorted(away[str(x["id"])])})
+    workers, untrained, absent = staff_people(staff, clock, days, lambda code: slug(code) if slug(code) in used else None)
     if not workers:
         raise DataProblem("Nobody in the workforce planner is trained for these stations.")
     if untrained:

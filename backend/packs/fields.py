@@ -17,6 +17,7 @@ class Entry(BaseModel):
     value: Any
     min: float | None = None
     max: float | None = None
+    assumed: bool = False  # filled in by the assistant, not given by anybody
 
 
 class Row(BaseModel):

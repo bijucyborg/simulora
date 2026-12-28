@@ -12,8 +12,9 @@ function Field({ entry, row, edit, start, days, currency, onEdit }: {
 }) {
   const id = useId();
   const value = edit ? edit.value : entry.value;
-  if (entry.kind === "text") return <span className="field wide">{entry.label && <span>{entry.label}</span>}<span className="fixed">{String(entry.value)}</span></span>;
-  const label = <><span className="hidden">{row}: </span>{entry.label}</>;
+  const mark = entry.assumed && !edit && <em className="guess">Filled in by the assistant</em>;
+  if (entry.kind === "text") return <span className="field wide">{entry.label && <span>{entry.label}</span>}<span className="fixed">{String(entry.value)}</span>{mark}</span>;
+  const label = <><span className="hidden">{row}: </span>{entry.label}{mark && <span className="hidden">, </span>}{mark}</>;
   if (entry.kind === "days") {
     const away = value as number[];
     return (
@@ -77,17 +78,19 @@ export function Assumptions({ scenario, onPlanned }: { scenario: Scenario; onPla
   return (
     <form className="assume" onSubmit={(e) => { e.preventDefault(); if (paths.length && !invalid && !busy) plan(); }}>
       <p>The plan is built on the values below. {mayPlan && "Change what is not right, then plan again. "}{mayPlan && scenario.run && "The current plan stays, so you can compare."}</p>
-      <fieldset disabled={!mayPlan}>{scenario.assumptions.map((section, i) => (
-        <details key={section.title} open={i < 2}>
-          <summary>{section.title}<small>{section.rows.length}</small></summary>
+      <fieldset disabled={!mayPlan}>{scenario.assumptions.map((section, i) => {
+        const guesses = section.rows.flatMap((r) => r.entries).filter((e) => e.assumed).length;
+        return (
+        <details key={section.title} open={i < 2 || guesses > 0}>
+          <summary>{section.title}<small>{section.rows.length}</small>{guesses > 0 && <small className="guess">{guesses} to check</small>}</summary>
           {section.help && <p className="quiet">{section.help}</p>}
           {section.rows.map((row) => (
             <div className="row" key={row.label}><h3>{row.label}</h3>
               <div>{row.entries.map((e, n) => <Field key={e.path || n} entry={e} row={row.label} edit={edits[e.path]} start={start_date}
                 days={days} currency={currency} onEdit={edit(e)} />)}</div></div>
           ))}
-        </details>
-      ))}</fieldset>
+        </details>);
+      })}</fieldset>
       {(paths.length > 0 || problem) && (
         <div className="save" role="region" aria-label="Changes">
           {problem && <p className="alert" role="alert">{problem}</p>}

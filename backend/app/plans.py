@@ -11,6 +11,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select
 
+from agent import provenance
 from agent.paths import Change
 
 from . import jobs
@@ -58,11 +59,15 @@ async def _scenario(session, at: Access, scenario_id: uuid.UUID) -> SavedScenari
 
 async def _view(session, s: SavedScenario) -> dict:
     pack = PACKS[s.pack]
+    sections = pack.assumptions(pack.scenario.model_validate(s.data))
+    filled = s.filled or {}
+    for key, _, entry in provenance.entries(sections):
+        entry.assumed = key in filled.get("assumed", [])
     runs = await session.scalars(select(Run).where(Run.scenario_id == s.id, Run.base_run_id.is_(None))
                                  .order_by(Run.created_at.desc()).limit(1))
     run = runs.first()
     return {"id": s.id, "name": s.name, "pack": s.pack, "parent_id": s.parent_id, "data": s.data,
-            "assumptions": pack.assumptions(pack.scenario.model_validate(s.data)), "caution": pack.caution, "origin": s.origin,
+            "assumptions": sections, "caution": pack.caution, "origin": s.origin, "people_from": filled.get("people_from"),
             "run": {"id": run.id, "status": run.status, "error": run.error} if run else None}
 
 

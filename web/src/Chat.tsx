@@ -66,6 +66,10 @@ export function Chat({ messages, pending, model, suggestions, onAsk, onStop }: {
             )}
             {!!m.unverified_numbers?.length &&
               <p className="alert">Check these numbers. They did not come from a plan: {m.unverified_numbers.join(", ")}</p>}
+            {!!m.assumed?.length && (
+              <div className="note filled"><strong>Nobody gave me these values, so I filled them in</strong>
+                <ul>{m.assumed.map((a) => <li key={a}>{a}</li>)}</ul>
+                <p>They are marked under “What it assumes”. Correct them there or tell me here.</p></div>)}
             {!!m.choices?.length && i === messages.length - 1 && !pending && can("plan") && (
               <div className="choices" role="group" aria-label="Answers">
                 {[...m.choices, "Not sure, you choose"].map((c) => <button key={c} onClick={() => onAsk(c)}>{c}</button>)}

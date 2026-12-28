@@ -59,6 +59,10 @@ Chat-first, open-source planning (OR-Tools) and simulation (SimPy). Apache-2.0.
 - Runs on Genkit (Python beta, so pinned to one minor version). An exception in a tool ends the turn: raise `Problem` to let
   the model correct itself. Genkit logs provider errors, so `providers.py` silences its logger before importing it.
 - `deps.steps` is what people see as "How I got this answer". Tools write it (`ctx.did`), never the model.
+- The assistant must not invent data. `provenance.py` compares every value with the user's own words: values nobody gave are
+  stored in `scenarios.filled` and marked in the chat and under "What it assumes". Made-up names of people are refused, and
+  numbered people ("Person 1") are only accepted after an `ask_user` about people. Keep this in code, not only in the instructions.
+- `use_people_from_system` reads people from a workforce planner without an ERP. Nothing checks labour law; never let it say so.
 - `ask_user` pauses the turn; the next message answers it. The history is only ever added to.
 - Tests use `tests/scripted.py` as the model. `guide.py` and `evals/trial.py` still use Pydantic AI, a development dependency.
 - `grounding.py` checks that every number in a reply occurs in a successful tool result or in the user's own words, and

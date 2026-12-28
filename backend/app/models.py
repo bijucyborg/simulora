@@ -140,6 +140,7 @@ class SavedScenario(Base):
     name: Mapped[str] = mapped_column(String(200))
     data: Mapped[dict]
     origin: Mapped[dict | None]  # the systems the data was read from, when, and what was left out
+    filled: Mapped[dict | None]  # "assumed": values the assistant filled in by itself; "people_from": the system they came from
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 

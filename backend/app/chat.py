@@ -198,6 +198,7 @@ async def _turn(at: Access, c: Conversation, body: UserMessage, model):
             yield _event("error", text="Something went wrong. Please try again.")
             return
         answer = {"text": result.text, "choices": result.choices, "unverified_numbers": result.unverified,
+                  "assumed": deps.assumed,
                   "how": {"steps": deps.steps, "numbers_checked": result.checked, "model": model.label,
                           "model_calls": deps.calls, "tokens": deps.tokens}}
         messages = [*c.messages, {"role": "user", "text": text, "by": at.user.name}, {"role": "assistant", **answer}]
