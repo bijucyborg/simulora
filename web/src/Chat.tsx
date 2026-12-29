@@ -4,13 +4,15 @@ import remarkGfm from "remark-gfm";
 import { Composer } from "./Composer";
 import { ConnectSystem } from "./Connect";
 import { useLink, useMe } from "./me";
+import { RawAnswer } from "./Raw";
 import type { How, Message, ModelState } from "./types";
 import { UploadFile } from "./Upload";
 
 export interface Pending { text: string; steps: string[]; busy: boolean; began: number; problem?: string }
 
 /** What was really done for an answer. The service writes this down; the AI model cannot change it. */
-function HowIt({ how }: { how: How }) {
+function HowIt({ how, conversation, place }: { how: How; conversation: string; place: number }) {
+  const { can } = useMe();
   return (
     <details className="how">
       <summary>How I got this answer</summary>
@@ -20,6 +22,7 @@ function HowIt({ how }: { how: How }) {
       <p>{how.numbers_checked > 0 ? `I looked up ${how.numbers_checked === 1 ? "the number" : `all ${how.numbers_checked} numbers`} in this answer in the results and in what you wrote. ` : ""}
         The AI model {how.model} chose the steps and wrote the text. It did not calculate the plan.</p>
       <small>{how.model_calls} {how.model_calls === 1 ? "request" : "requests"} to the AI model{how.tokens > 0 && `, ${how.tokens.toLocaleString("en")} tokens`}</small>
+      {how.recorded && can("plan") && <RawAnswer conversation={conversation} place={place} />}
     </details>
   );
 }
@@ -55,8 +58,8 @@ function Elapsed({ since }: { since: number }) {
   return <span className="quiet" aria-hidden="true">{Math.max(0, Math.round((now - since) / 1000))} s</span>;
 }
 
-export function Chat({ messages, pending, model, suggestions, onAsk, onStop, onSystems }: {
-  messages?: Message[]; pending?: Pending; model: ModelState | null; suggestions: string[];
+export function Chat({ id, messages, pending, model, suggestions, onAsk, onStop, onSystems }: {
+  id: string; messages?: Message[]; pending?: Pending; model: ModelState | null; suggestions: string[];
   onAsk: (text: string) => void; onStop: () => void; onSystems: () => void;
 }) {
   const { can, person, workspace } = useMe();
@@ -103,7 +106,7 @@ export function Chat({ messages, pending, model, suggestions, onAsk, onStop, onS
               <div className="choices" role="group" aria-label="Answers">
                 {[...m.choices, "Not sure, you choose"].map((c) => <button key={c} onClick={() => onAsk(c)}>{c}</button>)}
               </div>)}
-            {m.how && !m.choices?.length && <HowIt how={m.how} />}
+            {m.how && <HowIt how={m.how} conversation={id} place={i} />}
           </article>
         ))}
         {pending && (

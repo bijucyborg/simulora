@@ -11,7 +11,7 @@ from collections import defaultdict
 
 from ortools.sat.python import cp_model
 
-from ..method import run_solver
+from ..method import make_solver, run_solver
 from .patterns import Rect, layer
 from .schema import Container, ContainerType, Pallet, Placement, Scenario, Service, Unshipped
 
@@ -47,11 +47,7 @@ def _clash(a: Rect, b: Rect) -> bool:
 
 
 def _solver(seconds: float) -> cp_model.CpSolver:
-    solver = cp_model.CpSolver()
-    solver.parameters.max_time_in_seconds = seconds
-    solver.parameters.num_workers = 4
-    solver.parameters.random_seed = 1
-    return solver
+    return make_solver(seconds)
 
 
 def _place(s: Scenario, t: ContainerType, stacks: list[list[Pallet]], seconds: float) -> list[Placement] | None:
@@ -232,7 +228,7 @@ def build_containers(s: Scenario, pallets: list[Pallet], seconds: float = 10
             if not stacks:
                 continue
             loaded = [p for st in stacks for p in st]
-            placements = _place(s, types[t.id], stacks, seconds=seconds / 2)
+            placements = _place(s, types[t.id], stacks, seconds=seconds / 5)
             if placements is None:
                 unbalanced |= {p.id for p in loaded}
                 continue

@@ -11,12 +11,12 @@ STATUS = {"optimal": "Best possible plan", "feasible": "Good plan, not proven to
           "no_solution": "No plan is possible"}
 
 # Measured on the demo by planning the same scenario repeatedly.
-COMPARISON_NOTE = ("The planner stops at a good plan, so the same scenario planned twice can differ by about 3% in "
-                   "cost and 15 percentage points in on-time chances. Do not present smaller differences as an effect "
+COMPARISON_NOTE = ("The same scenario always gives the same plan. But the planner stops at a good plan, so even a tiny change can "
+                   "lead to another one that differs by about 10% in cost and 15 percentage points in on-time chances. Do not present smaller differences as an effect "
                    "of the change; say that the plans are too close to tell apart on that point.")
 
-CAUTION = ("Planning the same week again can move on-time chances by up to about 15 points and costs by about 3%. "
-           "Smaller differences may be chance.")
+CAUTION = ("The same input always gives the same plan. Even a tiny change can lead to a different good plan, which moves on-time "
+           "chances by up to about 15 points and costs by about 10%. Smaller differences between versions mean little.")
 
 
 def figures(s: Scenario, plan: Plan, reliability: Reliability | None) -> list[Figure]:

@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -22,9 +23,10 @@ from packs.load_planning.solve import solve as load_solve
 from packs.load_planning.validate import validate as load_validate
 from packs.load_planning.verify import checked as load_checked
 from packs.load_planning.verify import verify as load_verify
-from packs.method import TOOLS, recording
+from packs.method import TOOLS, code_fingerprint, fingerprint, recording
 from packs.shift_planning import schema as shift_schema
 from packs.shift_planning.assumptions import assumptions as shift_assumptions
+from packs.shift_planning.convert import sane as shift_sane
 from packs.shift_planning.convert import tests as shift_tests
 from packs.shift_planning.demo import data as shift_demo
 from packs.shift_planning.report import CAUTION as SHIFT_CAUTION
@@ -59,7 +61,8 @@ class Pack:
     has_plan: Callable  # is there anything to stress-test?
     demo: Callable
     questions: list[str]
-    tests: Callable = lambda s, plan, reliability, settings: []  # what else is tested before anybody sees a plan
+    tests: Callable = lambda s, plan, reliability, settings, sane: []  # what else is tested before anybody sees a plan
+    sane: Callable = lambda s: None  # the part of the tests that needs no plan, so it runs while the plan is made
     people: Callable = lambda s: []  # names of real people in a scenario, which the assistant must never make up
 
 
@@ -75,7 +78,7 @@ PACKS: dict[str, Pack] = {
         "Who works which shift at which station so that kits are packed on time.",
         shift_schema.Scenario, shift_schema.Plan, shift_validate, shift_solve, shift_verify, shift_checked, shift_simulate, shift_varied,
         ShiftSettings, shift_figures, SHIFT_NOTE, SHIFT_CAUTION, shift_assumptions,
-        lambda plan: plan.status != "no_solution", shift_demo.scenario, shift_demo.QUESTIONS, shift_tests,
+        lambda plan: plan.status != "no_solution", shift_demo.scenario, shift_demo.QUESTIONS, shift_tests, shift_sane,
         lambda s: [w.name for w in s.workers]),
 }
 
@@ -91,7 +94,8 @@ def execute(pack_name: str, scenario: dict, simulation: dict | None = None, plan
     """Solve, check and stress-test; with `plan`, only stress-test it. Blocking: call it from a thread."""
     pack = PACKS[pack_name]
     s = pack.scenario.model_validate(scenario)
-    with recording() as solves:
+    with recording() as solves, ThreadPoolExecutor(1) as beside:
+        sane = beside.submit(pack.sane, s) if plan is None else None
         result = pack.solve(s) if plan is None else pack.plan.model_validate(plan)
     solved = result.status != "no_solution"
     if solved and (errors := pack.verify(s, result)):
@@ -100,16 +104,21 @@ def execute(pack_name: str, scenario: dict, simulation: dict | None = None, plan
     began = time.monotonic()
     reliability = pack.simulate(s, result, settings) if pack.has_plan(result) else None
     took = time.monotonic() - began
-    tests = pack.tests(s, result, reliability, settings) if plan is None else []
+    tests = pack.tests(s, result, reliability, settings, sane.result()) if plan is None else []
     choice = getattr(result, "choice", None)
+    out = {"plan": result.model_dump(mode="json"), "reliability": reliability.model_dump(mode="json") if reliability else None}
     return {
-        "plan": result.model_dump(mode="json"),
-        "reliability": reliability.model_dump(mode="json") if reliability else None,
+        **out,
+        "record": {"solves": [x.model_dump(mode="json", include={"goal", "calls", "raw"}) for x in solves],
+                   "simulation": settings.model_dump(mode="json")},
         "figures": [f.model_dump(mode="json") for f in pack.figures(s, result, reliability)],
         "method": {
             "tools": TOOLS, "made_at": datetime.now(UTC).isoformat(),
             "ai_key_here": any(os.environ.get(k) for k in AI_KEYS),  # false in the worker: it cannot reach an AI model
-            "solves": [x.model_dump(mode="json") for x in solves],
+            "solves": [x.model_dump(mode="json", exclude={"raw"}) for x in solves],
+            "fingerprints": {"input": fingerprint([s.model_dump(mode="json"), settings.model_dump(mode="json")]),
+                             "result": fingerprint(out), "code": code_fingerprint()},
+            "repeatable": all(x.repeatable for x in solves),
             "rules": _rules(pack, s, result) if solved else [],
             "simulation": {"runs": settings.runs, "varied": pack.varied(settings),
                            "seconds": took} if reliability else None,

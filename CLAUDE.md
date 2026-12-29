@@ -30,6 +30,11 @@ Chat-first, open-source planning (OR-Tools) and simulation (SimPy). Apache-2.0.
   `Ledger` and must not import `contribute.py`.
 - `solve.py`: finish as much as possible, then the lowest cost, then sturdier plans chosen by simulation (`Aims`). Goals for that
   last step go into `b.later`, because they slow down the first two. Runs used for choosing are never the ones reported.
+- The same input must give the same plan. Solvers come from `make_solver`, which stops after an amount of work; never let the
+  clock, set order or the number of processors decide anything. `time_limit` is that amount, roughly in seconds. A Mac and the
+  container give different plans. `test_repeatable.py` plans in two processes at once.
+- One worker with `interleave_search` is deliberate: without it the search only refines one plan and gets stuck.
+- Colima on an Intel Mac reads the clock 70 times slower than normal (`hpet`), which slows the solver there about four times.
 - The chance that a plan holds rises steeply with its cost. Aiming for a chance and letting the cost vary keeps repeats close;
   a fixed budget makes the chance swing. Measure in the container (2 CPUs), several times.
 - `packs/shift_planning/` is a template on top: `convert.py` translates. Its own `verify` and `simulate` stay until step 6 of the
@@ -59,6 +64,9 @@ Chat-first, open-source planning (OR-Tools) and simulation (SimPy). Apache-2.0.
 - Runs on Genkit (Python beta, so pinned to one minor version). An exception in a tool ends the turn: raise `Problem` to let
   the model correct itself. Genkit logs provider errors, so `providers.py` silences its logger before importing it.
 - `deps.steps` is what people see as "How I got this answer". Tools write it (`ctx.did`), never the model.
+- `deps.raw` holds every model request and tool call as it was ("Show every call"), saved in `conversations.records`. Only
+  Planners and Admins may open it, as results can contain business data. `runs.record` holds solver settings and logs. Both
+  columns are `deferred`: read them only in their own endpoints. Fingerprints are in `packs/method.py`.
 - The assistant must not invent data. `provenance.py` compares every value with the user's own words: values nobody gave are
   stored in `scenarios.filled` and marked in the chat and under "What it assumes". Made-up names of people are refused, and
   numbered people ("Person 1") are only accepted after an `ask_user` about people. Keep this in code, not only in the instructions.

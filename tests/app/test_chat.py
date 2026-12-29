@@ -2,6 +2,7 @@
 import asyncio
 import json
 import os
+import time
 from pathlib import Path
 
 import pytest
@@ -64,6 +65,22 @@ def test_plan_what_if_and_compare(signed_app):
     assert "OR-Tools" in steps[1]["by"] and steps[1]["run_id"] and steps[6]["by"] == "SimPy"
     assert saved["messages"][1]["how"] == answer["how"]
     assert ("progress", {"text": "Planning “Small”"}) in events
+    with signed_app() as client:
+        calls = client.get(f"~/conversations/{saved['id']}/answers/1/record").json()["calls"]
+        record = client.get(f"~/runs/{steps[1]['run_id']}/record").json()
+        assert client.get(f"~/conversations/{saved['id']}/answers/0/record").status_code == 404
+        repeated = client.post(f"~/runs/{steps[1]['run_id']}/repeat").json()["run_id"]
+        for _ in range(100):
+            if (again := client.get(f"~/runs/{repeated}").json())["result"]:
+                break
+            time.sleep(0.2)
+    assert [c["kind"] for c in calls] == ["instructions", *["model", "tool"] * 7, "model"]
+    assert calls[1]["asked_for"] == ["create_scenario"] and "a tested planner" in calls[0]["text"] and calls[-1]["wrote"] == answer["text"]
+    assert calls[2]["tool"] == "create_scenario" and json.loads(calls[2]["input"]["data_json"]) == SMALL
+    assert calls[4]["input"] == {"scenario_id": script.results[0]["scenario_id"]} and calls[4]["output"] == script.results[1]
+    assert record["input"]["name"] == "Small" and "max_deterministic_time" in record["solver_calls"][0]["raw"][0]["parameters"]
+    assert "CpSolverResponse" in record["solver_calls"][0]["raw"][0]["log"]
+    assert again["result"]["method"]["fingerprints"] == record["fingerprints"] and "record" not in again["result"]
     first, _, changed, _, comparison, pallets, simulation = script.results
     assert changed["copied"] and changed["scenario_id"] != first["scenario_id"]  # planned scenarios stay as they were
     cost = next(r for r in comparison["figures"] if r["figure"] == "Freight cost")

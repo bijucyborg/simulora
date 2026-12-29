@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
@@ -32,7 +33,7 @@ from .grounding import count_numbers, unfounded
 from .paths import Change, PathError, places, shorten
 from .provenance import unknown_people
 from .providers import AiModel, explain_error
-from .tooling import PROBLEM, TOOLS, Ctx, Deps, Problem, _offer, _today, _uuid, tool
+from .tooling import PROBLEM, TOOLS, Ctx, Deps, Problem, _offer, _today, _uuid, kept, now, tool
 
 INSTRUCTIONS = """\
 You help people in operations plan work. They are not technical. You fill in a scenario; a tested planner
@@ -77,7 +78,7 @@ How to answer
 - After reading systems, tell the user in one or two sentences what was left out or assumed, from the notes.
 """
 
-WAIT_SECONDS = 240
+WAIT_SECONDS = 600
 
 
 ENGINES = "OR-Tools, separate check, SimPy"
@@ -454,12 +455,19 @@ class Reply:
 
 
 class _Count(Middleware):
-    """Counts what the AI model is used for, so that people can see it."""
+    """Counts and records what the AI model is used for, so that people can see it."""
     name = "count"
     deps: Any = None
 
     async def wrap_model(self, params, ctx, next_fn) -> ModelResponse:
+        at, began = now(), time.monotonic()
         out = await next_fn(params, ctx)
+        parts = out.message.content if out.message else []
+        self.deps.raw.append({
+            "kind": "model", "at": at, "seconds": round(time.monotonic() - began, 3),
+            "tokens_in": int(out.usage.input_tokens or 0) if out.usage else 0, "tokens_out": int(out.usage.output_tokens or 0) if out.usage else 0,
+            "asked_for": [p.tool_request.name for p in parts if p.tool_request],
+            "wrote": kept("".join(p.text for p in parts if p.text))})
         self.deps.calls += 1
         if out.usage:
             self.deps.tokens += int(out.usage.total_tokens or (out.usage.input_tokens or 0) + (out.usage.output_tokens or 0))
@@ -490,7 +498,9 @@ async def answer(deps: Deps, model: AiModel, text: str, history: list[Message]) 
                                    description="Ask the user one question and wait for the answer. Use it alone.")
     count = _Count()
     count.deps = deps
-    options = dict(model=model.name, system=await _instructions(deps), tools=[*(_offer(ai, deps, t) for t in TOOLS), ask_user],
+    instructions = await _instructions(deps)
+    deps.raw.append({"kind": "instructions", "at": now(), "text": instructions, "tools": [*(t.name for t in TOOLS), "ask_user"]})
+    options = dict(model=model.name, system=instructions, tools=[*(_offer(ai, deps, t) for t in TOOLS), ask_user],
                    max_turns=30, use=[Retry(max_retries=2, statuses=["UNAVAILABLE", "RESOURCE_EXHAUSTED"]), count])
     open_questions = history[-1].interrupts if history and history[-1].role == "model" else []
     if open_questions:

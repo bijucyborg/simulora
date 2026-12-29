@@ -7,7 +7,7 @@ const shots = process.env.SHOTS;
 const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }); };
 // This test changes stock. It must never guess the port, or it changes the ERP of another installation.
 const ERP_PORT = process.env.DEMO_ERP_PORT;
-const PLANNED = { timeout: 240_000 };
+const PLANNED = { timeout: 700_000 };
 
 /** Someone in purchasing gets more building blocks into the ERP. */
 function stockBlocks(quantity: number) {

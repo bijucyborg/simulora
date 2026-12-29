@@ -105,7 +105,7 @@ export function PlanView({ scenarios, busy, reload }: { scenarios: Scenario[]; b
           {run?.status === "failed" && <div className="empty"><p>{run.error}</p>{mayPlan && <button onClick={plan}>Try again</button>}</div>}
           {run && (run.status === "queued" || run.status === "running" || (ready && !result)) && (
             <div role="status">
-              <p><strong>{run.status === "queued" ? "Waiting to start" : "Making the plan"}</strong>. This takes one to two minutes.</p>
+              <p><strong>{run.status === "queued" ? "Waiting to start" : "Making the plan"}</strong>. This usually takes one to four minutes.</p>
               <div className="skeleton tall" />
             </div>
           )}

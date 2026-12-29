@@ -10,7 +10,8 @@ from contextlib import suppress
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, SecretStr
-from sqlalchemy import select, update
+from sqlalchemy import cast, func, select, update
+from sqlalchemy.dialects.postgresql import JSONB
 
 from agent.assistant import AssistantError, Question, load_history
 from agent.assistant import answer as run_assistant
@@ -25,7 +26,7 @@ from .secrets import SecretError, decrypt, encrypt
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix=IN_WORKSPACE)
-TURN_SECONDS = 900
+TURN_SECONDS = 1800
 
 
 class ModelInput(BaseModel):
@@ -146,6 +147,18 @@ async def get_conversation(conversation_id: uuid.UUID, at: Viewer) -> dict:
             {"id": s.id, "name": s.name, "pack": s.pack, "parent_id": s.parent_id} for s in scenarios]}
 
 
+@router.get("/conversations/{conversation_id}/answers/{place}/record")
+async def answer_record(conversation_id: uuid.UUID, place: int, at: Planner) -> dict:
+    """Every request to the AI model and every tool call behind an answer. Only for those who may read business data
+    themselves, because the results of tools can contain examples of it."""
+    async with at.sessions() as session:
+        await _conversation(session, at, conversation_id)
+        records = await session.scalar(select(Conversation.records).where(Conversation.id == conversation_id))
+    if str(place) not in (records or {}):
+        raise HTTPException(404, "There is no record for this answer.")
+    return {"calls": records[str(place)]}
+
+
 @router.post("/conversations/{conversation_id}/messages")
 async def send(conversation_id: uuid.UUID, body: UserMessage, at: Planner) -> StreamingResponse:
     """Server-sent events: `progress` while working, then one `answer` or `error`."""
@@ -209,13 +222,15 @@ async def _turn(at: Access, c: Conversation, body: UserMessage, model):
         answer = {"text": result.text, "choices": result.choices, "unverified_numbers": result.unverified,
                   "assumed": deps.assumed, **(await _card(deps, result.asked) if result.asked else {}),
                   "how": {"steps": deps.steps, "numbers_checked": result.checked, "model": model.label,
-                          "model_calls": deps.calls, "tokens": deps.tokens}}
+                          "model_calls": deps.calls, "tokens": deps.tokens, "recorded": True}}
         messages = [*c.messages, {"role": "user", "text": text, "by": at.user.name}, {"role": "assistant", **answer}]
         async with sessions.begin() as session:
             saved = await session.execute(update(Conversation).where(
                 Conversation.id == c.id, Conversation.turns == c.turns).values(
                 turns=c.turns + 1, messages=messages, title=text[:80] if c.turns == 0 else c.title,
-                history=result.history, draft=deps.draft or None))
+                history=result.history, draft=deps.draft or None,
+                records=func.coalesce(Conversation.records, cast({}, JSONB)).op("||")(
+                    cast({str(len(messages) - 1): deps.raw}, JSONB))))
         if saved.rowcount == 0:
             yield _event("error", text="Another message was sent in this conversation at the same time.")
             return

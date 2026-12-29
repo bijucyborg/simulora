@@ -182,7 +182,7 @@ export function App() {
         {at.page === "settings" && me.can("admin") && <Settings model={model} onSaved={loadModel} />}
         {at.page === "systems" && <Systems onChanged={() => guard(loadSystems)} />}
         {at.page === "start" && <Start packs={packs} model={model} systems={systems} onPlan={fromSystems} onSystems={() => guard(loadSystems)} onAsk={ask} onDemo={demo} />}
-        {id && <Chat key={id} onSystems={() => guard(loadSystems)} messages={messages[id]} pending={pending[id]} model={model} onAsk={ask}
+        {id && <Chat key={id} id={id} onSystems={() => guard(loadSystems)} messages={messages[id]} pending={pending[id]} model={model} onAsk={ask}
           onStop={() => stops.current[id]?.abort()}
           suggestions={packs.find((p) => p.name === scenarios[id]?.[0]?.pack)?.questions ?? []} />}
         {id && !!scenarios[id]?.length &&

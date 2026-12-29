@@ -17,7 +17,7 @@ def usual_batch(p: Problem) -> int:
 
 def test_plan(p: Problem, seconds: float = 20) -> Tested:
     settings = Settings(batch_size=usual_batch(p), follow_plan=True)
-    plan = solve(p, time_limit=seconds, workers=2, settings=settings)
+    plan = solve(p, time_limit=seconds, settings=settings)
     if plan.status == "no_solution":
         return Tested(figures={"Result": "No plan is possible"}, checks=test(p, plan, None, settings))
     real = simulate(p, plan, settings)

@@ -1,11 +1,13 @@
-import { useState } from "react";
-import { send } from "./api";
+import { useEffect, useRef, useState } from "react";
+import { get, send } from "./api";
+import { useMe } from "./me";
+import { RawRun } from "./Raw";
 import type { Method as Made } from "./types";
 
 const RESULTS = {
   best: "Found the best possible answer",
   close: "Found an answer very close to the best possible",
-  good: "Found a good answer before the time ran out",
+  good: "Found a good answer, not proven to be the best",
   none: "Found no answer within the rules",
 };
 const VERDICT = { passed: "passed", failed: "not passed", unsure: "not certain" };
@@ -15,8 +17,45 @@ const seconds = (x: number) => (x < 1 ? "less than a second" : x < 1.5 ? "1 seco
 
 interface Again { rules: { rule: string; cases: number }[]; broken: number; runs: number; same: boolean }
 
+/** Makes the plan again from its input alone and compares fingerprints. */
+function Repeat({ run, method }: { run: string; method: Made }) {
+  const [state, setState] = useState<"" | "busy" | "failed">("");
+  const [again, setAgain] = useState<Made | null>(null);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const mine = method.fingerprints!;
+  const repeat = async () => {
+    setState("busy");
+    setAgain(null);
+    try {
+      const { run_id } = await send<{ run_id: string }>(`~/runs/${run}/repeat`);
+      while (alive.current) {
+        const r = await get<{ status: string; result: { method: Made } | null }>(`~/runs/${run_id}`);
+        if (r.status === "failed") throw new Error();
+        if (r.result) { setAgain(r.result.method); setState(""); return; }
+        await new Promise((done) => setTimeout(done, 2000));
+      }
+    } catch { setState("failed"); }
+  };
+  const theirs = again?.fingerprints;
+  return (
+    <>
+      <button onClick={repeat} disabled={state === "busy"}>{state === "busy" ? "Making it again, this can take some minutes" : "Make this plan again and compare"}</button>
+      <div role="status">
+        {theirs && (theirs.result === mine.result
+          ? <p className="good">Identical. The new plan has the same fingerprint, <code>{theirs.result.slice(0, 16)}</code>.</p>
+          : <p className="alert">{theirs.code !== mine.code ? "The new plan is different, because or-simul was updated after this one was made."
+            : !again.repeatable || !method.repeatable ? "The new plan is different. The computer was so busy that a search had to be stopped early."
+            : "The new plan is different. This can happen if this one was made on another kind of computer. Otherwise it is a fault, please report it."}</p>)}
+        {state === "failed" && <p className="alert">The plan could not be made again. Please try again.</p>}
+      </div>
+    </>
+  );
+}
+
 /** Shows what really ran for this plan. The planners write this record while they work. */
 export function Method({ run, method }: { run: string; method?: Made }) {
+  const mayPlan = useMe().can("plan");
   const [again, setAgain] = useState<Again | null>(null);
   const [state, setState] = useState<"" | "busy" | "failed">("");
   const check = async () => {
@@ -77,6 +116,23 @@ export function Method({ run, method }: { run: string; method?: Made }) {
             Do not use this plan. Make it again.</p>)}
         {state === "failed" && <p className="alert">The check could not run. Please try again.</p>}
       </div>
+
+      {method?.fingerprints && <>
+        <h2>Same input, same plan</h2>
+        <p>The programs follow fixed steps and fixed random numbers. On the same installation, the same input always gives the same plan.
+          Only the AI model in the chat can word things differently or choose other steps.</p>
+        <dl className="prints">
+          <div><dt>Fingerprint of the input</dt><dd><code>{method.fingerprints.input}</code></dd></div>
+          <div><dt>Fingerprint of the plan and its simulation</dt><dd><code>{method.fingerprints.result}</code></dd></div>
+          <div><dt>Fingerprint of the planning programs</dt><dd><code>{method.fingerprints.code}</code></dd></div>
+        </dl>
+        {!method.repeatable && <p className="alert">The computer was too busy and one search had to be stopped early. This plan keeps every rule, but it may come out differently next time.</p>}
+        {mayPlan && <Repeat run={run} method={method} />}
+      </>}
+
+      <h2>The raw record</h2>
+      <p>The exact input, the settings and log of every OR-Tools call, the simulation and the finished plan.</p>
+      <RawRun run={run} />
 
       {method && <>
         <h2>The programs</h2>

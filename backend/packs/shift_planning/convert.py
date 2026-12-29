@@ -1,7 +1,7 @@
 """Shift planning as a template: the same scenario and plan, put together from building blocks and back."""
 from __future__ import annotations
 
-from engine.check import Check, test
+from engine.check import Check, behaves, test
 from engine.problem import Plan as BlockPlan
 from engine.problem import Problem
 from engine.simulate import Settings
@@ -90,6 +90,10 @@ def to_plan(s: Scenario, plan: Plan) -> BlockPlan:
                 for a in plan.assignments]}}})
 
 
-def tests(s: Scenario, plan: Plan, reliability, settings) -> list[Check]:
+def sane(s: Scenario) -> Check:
+    return behaves(to_problem(s))
+
+
+def tests(s: Scenario, plan: Plan, reliability, settings, sane: Check | None = None) -> list[Check]:
     return test(to_problem(s), to_plan(s, plan) if plan.status != "no_solution" else BlockPlan(status="no_solution"),
-                reliability.all_on_time if reliability else None, Settings.model_validate(settings.model_dump()))
+                reliability.all_on_time if reliability else None, Settings.model_validate(settings.model_dump()), sane)

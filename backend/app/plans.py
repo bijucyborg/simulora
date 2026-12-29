@@ -170,6 +170,32 @@ async def get_run(run_id: uuid.UUID, at: Viewer) -> RunView:
     return RunView.model_validate(run)
 
 
+@router.get("/runs/{run_id}/record")
+async def run_record(run_id: uuid.UUID, at: Viewer) -> dict:
+    """Everything the planner was given and gave back, as it was. Plans from before there were records have no solver logs."""
+    async with at.sessions() as session:
+        run = await at.find(session, Run, run_id)
+        if run is None or run.result is None:
+            raise HTTPException(404, "There is no finished plan here.")
+        record = await session.scalar(select(Run.record).where(Run.id == run_id)) or {}
+    method = run.result.get("method", {})
+    return {"planner": run.pack, "input": run.scenario, "simulation_settings": record.get("simulation", run.simulation),
+            "solver_calls": record.get("solves", []), "output": {k: run.result[k] for k in ("plan", "reliability")},
+            "fingerprints": method.get("fingerprints"), "programs": method.get("tools", [])}
+
+
+@router.post("/runs/{run_id}/repeat", status_code=202)
+async def repeat(run_id: uuid.UUID, at: Planner) -> dict:
+    """Make the same plan again from nothing but its input, to see whether it comes out the same. The plan itself stays."""
+    async with at.sessions.begin() as session:
+        old = await at.find(session, Run, run_id)
+        if old is None or old.result is None or old.base_run_id:
+            raise HTTPException(404, "There is no finished plan here.")
+        run = Run(id=uuid.uuid4(), workspace_id=at.workspace_id, pack=old.pack, scenario=old.scenario, simulation=old.simulation)
+        await jobs.submit(session, run)
+    return {"run_id": run.id}
+
+
 @router.get("/runs/{run_id}/export.xlsx")
 async def export(run_id: uuid.UUID, at: Viewer) -> Response:
     async with at.sessions() as session:

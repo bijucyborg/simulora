@@ -76,3 +76,23 @@ test("bring a file into the chat and check what was understood", async ({ page }
   await file.getByRole("button", { name: "Yes, remove" }).click();
   await expect(page.getByRole("heading", { name: "Our team.csv" })).toHaveCount(0);
 });
+
+test("every call behind an answer can be read", async ({ page }) => {
+  const id = "22222222-2222-2222-2222-222222222222", at = "2027-01-04T09:00:00.000+00:00";
+  const how = { steps: [{ did: "Made a plan", by: "OR-Tools", seconds: 3, run_id: null, corrected: false }], numbers_checked: 1, model: "x", model_calls: 2, tokens: 30, recorded: true };
+  await page.route(`**/conversations/${id}`, (r) => r.fulfill({ json: { id, messages: [
+    { role: "user", text: "Plan it" }, { role: "assistant", text: "Done.", how }] } }));
+  await page.route(`**/conversations/${id}/scenarios`, (r) => r.fulfill({ json: [] }));
+  await page.route(`**/conversations/${id}/answers/1/record`, (r) => r.fulfill({ json: { calls: [
+    { kind: "instructions", at, text: "You help people plan.", tools: ["run_plan", "ask_user"] },
+    { kind: "model", at, seconds: 1.2, tokens_in: 20, tokens_out: 5, asked_for: ["run_plan"], wrote: "" },
+    { kind: "tool", at, seconds: 3, tool: "run_plan", by: "OR-Tools", input: { scenario_id: "abc" }, output: { figures: [{ label: "Labour cost", value: "10 EUR" }] }, refused: false, run_id: "r-1" },
+    { kind: "model", at, seconds: 0.8, tokens_in: 30, tokens_out: 4, asked_for: [], wrote: "Done." }] } }));
+  await page.goto(`/#/c/${id}`);
+  await page.getByText("How I got this answer").click();
+  await page.getByRole("button", { name: "Show every call" }).click();
+  await page.locator(".raw summary").filter({ hasText: "ran run_plan" }).click();
+  await expect(page.getByLabel("Arguments from the AI model")).toContainText('"scenario_id": "abc"');
+  await expect(page.getByLabel("Result from the software")).toContainText("Labour cost");
+  await shot(page, "raw-answer");
+});

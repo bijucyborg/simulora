@@ -95,6 +95,15 @@ The AI model never makes a plan. It fills in assumptions, starts the programs be
 They run in the `worker`, which gets no AI key; the worked examples need no AI model at all. Every plan has a tab "How it was
 worked out" with what really ran, and a button that checks the stored plan again. Every answer in the chat lists the steps behind it.
 
+**Look at the raw data.** "Show every call" under an answer (Planners and Admins) shows the instructions the AI model was given, each
+of its requests, and each tool call with its exact arguments and result. "Show the raw record" with a plan shows the complete input,
+the settings and log of every OR-Tools call, the simulation and the plan. Both can be downloaded as JSON.
+
+**Same input, same plan.** The solver stops after a fixed amount of work, not after a time, and all random numbers are fixed. So the
+same input gives the same plan on the same installation, even when it is busy. "Make this plan again and compare" checks this with
+fingerprints (SHA-256). A plan can come out differently after an update or on another kind of computer. The AI model in the chat is
+not repeatable: asked twice, it may fill in other assumptions. That is why each plan shows its input.
+
 The model receives your messages and the parts of scenarios and results needed to answer, including names in them.
 
 ## Hosting

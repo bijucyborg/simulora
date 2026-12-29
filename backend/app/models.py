@@ -115,6 +115,7 @@ class Conversation(Base):
     history: Mapped[list] = mapped_column(default=list)  # what the model sees
     messages: Mapped[list] = mapped_column(default=list)  # what the user sees
     draft: Mapped[dict | None]  # data matched so far, before it becomes a scenario
+    records: Mapped[dict | None] = mapped_column(deferred=True)  # place of an answer in messages: every raw call behind it
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
@@ -178,6 +179,7 @@ class Run(Base):
     base_run_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("runs.id"))
     simulation: Mapped[dict | None]
     result: Mapped[dict | None]
+    record: Mapped[dict | None] = mapped_column(deferred=True)  # raw solver settings and logs, only read when somebody asks
     error: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     finished_at: Mapped[datetime | None]

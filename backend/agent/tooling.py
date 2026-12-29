@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import inspect
+import json
 import time
 import uuid
 from collections.abc import Callable
@@ -14,6 +15,7 @@ from genkit import Genkit
 from pydantic import BaseModel, ValidationError, create_model
 from pydantic_core import to_jsonable_python
 
+RAW_SIZE = 50_000  # characters kept of one input or output
 PROBLEM = "problem"  # marks the result of a tool that did not work; never a source for numbers
 LIMITS = {"minItems", "maxItems", "minLength", "maxLength", "pattern", "additionalProperties", "title", "default"}
 
@@ -36,6 +38,7 @@ class Deps:
     access: Any = None  # the person chatting, for reading business systems with their rights
     time_zone: str = "UTC"
     steps: list[dict] = field(default_factory=list)  # what really happened, written by the tools and not by the model
+    raw: list[dict] = field(default_factory=list)  # every model request and tool call as it was, for people who want to check
     draft: dict = field(default_factory=dict)  # data matched so far: see matching.py
     reader: Any = None
     people: dict[str, str] = field(default_factory=dict)  # names hidden from the model
@@ -83,9 +86,19 @@ def tool(did: str, by: str = "or-simul", light: bool = False):
     return register
 
 
+def now() -> str:
+    return datetime.now(UTC).isoformat(timespec="milliseconds")
+
+
+def kept(value: object) -> object:
+    """The value as it is, or the beginning of its text if it is very long."""
+    text = json.dumps(value, ensure_ascii=False, default=str)
+    return json.loads(text) if len(text) <= RAW_SIZE else f"{text[:RAW_SIZE]} [... {len(text) - RAW_SIZE} characters left out]"
+
+
 def _offer(ai: Genkit, deps: Deps, t: Tool):
     async def run(input: object) -> object:
-        ctx, began = Ctx(deps, t.did, t.by), time.monotonic()
+        ctx, began, at = Ctx(deps, t.did, t.by), time.monotonic(), now()
         try:
             given = t.input.model_validate(input or {})
             out = to_jsonable_python(await t.run(ctx, **{k: getattr(given, k) for k in t.input.model_fields}))
@@ -96,6 +109,8 @@ def _offer(ai: Genkit, deps: Deps, t: Tool):
         failed = isinstance(out, dict) and PROBLEM in out
         deps.steps.append({"did": ctx.did, "by": ctx.by, "seconds": round(time.monotonic() - began, 1), "run_id": ctx.run_id,
                            "corrected": failed})
+        deps.raw.append({"kind": "tool", "at": at, "seconds": round(time.monotonic() - began, 3), "tool": t.name, "by": ctx.by,
+                         "input": kept(to_jsonable_python(input or {})), "output": kept(out), "refused": failed, "run_id": ctx.run_id})
         return out
     return ai.tool(t.name, description=t.about, input_schema=_lighter(t.input.model_json_schema()) if t.light else t.input.model_json_schema())(run)
 

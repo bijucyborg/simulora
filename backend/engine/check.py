@@ -43,14 +43,15 @@ def behaves(p: Problem) -> Check:
     return Check(name=name, result="passed", text="; ".join(said) + ".")
 
 
-def test(p: Problem, plan: Plan, all_well: float | None, settings: Settings) -> list[Check]:
-    """`all_well`: the chance from the reported simulation, which must not be the one that chose the plan."""
+def test(p: Problem, plan: Plan, all_well: float | None, settings: Settings, sane: Check | None = None) -> list[Check]:
+    """`all_well`: the chance from the reported simulation, which must not be the one that chose the plan. `sane`: what `behaves`
+    said, if it has run already."""
     if plan.status == "no_solution":
         return [Check(name="A plan exists", result="failed", text="The rules leave no possible plan.")]
     broken = verify(p, plan)
     checks = [Check(name="Keeps every rule", result="failed" if broken else "passed",
                     text=f"A separate check found {len(broken)} broken rules." if broken
-                    else "A separate check of every rule found nothing wrong."), behaves(p)]
+                    else "A separate check of every rule found nothing wrong."), sane or behaves(p)]
     if all_well is not None:
         still = settings.model_copy(update={"absence_rate": 0, "variability": 0})
         calm = play(scene_of(p, plan, settings), still, 0, 1).share == 1

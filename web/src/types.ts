@@ -43,7 +43,7 @@ export type Scenario = ScenarioBase & (
 export interface Figure { label: string; value: number | string; unit: string; currency: string }
 export interface Method {
   tools: { name: string; version: string; licence: string; maker: string; url: string; role: string }[];
-  ai_key_here: boolean;
+  ai_key_here: boolean; fingerprints?: Fingerprints; repeatable?: boolean;
   solves: { goal: string; choices: number; limits: number; seconds: number; result: "best" | "close" | "good" | "none"; gap: number | null }[];
   rules: { rule: string; cases: number }[];
   simulation: { runs: number; varied: string[] } | null;
@@ -75,7 +75,18 @@ export interface LoadResult {
 }
 export interface Step { did: string; by: string; seconds: number; run_id: string | null; corrected: boolean }
 /** What the assistant did for one answer, written by the service and not by the AI model. */
-export interface How { steps: Step[]; numbers_checked: number; model: string; model_calls: number; tokens: number }
+export interface How { steps: Step[]; numbers_checked: number; model: string; model_calls: number; tokens: number; recorded?: boolean }
+export type RawCall =
+  | { kind: "instructions"; at: string; text: string; tools: string[] }
+  | { kind: "model"; at: string; seconds: number; tokens_in: number; tokens_out: number; asked_for: string[]; wrote: string }
+  | { kind: "tool"; at: string; seconds: number; tool: string; by: string; input: unknown; output: unknown; refused: boolean; run_id: string | null };
+export interface AnswerRecord { calls: RawCall[] }
+export interface Fingerprints { input: string; result: string; code: string }
+export interface RunRecord {
+  planner: string; input: unknown; simulation_settings: unknown; fingerprints: Fingerprints | null;
+  solver_calls: { goal: string; calls: number; raw: { parameters: string; log: string }[] }[];
+  output: { plan: unknown; reliability: unknown };
+}
 export interface Message {
   role: "user" | "assistant"; text: string; by?: string; unverified_numbers?: string[]; assumed?: string[]; choices?: string[]; how?: How;
   /** What was understood from the data, in the words of the assistant, and the exact steps, written by the service. */

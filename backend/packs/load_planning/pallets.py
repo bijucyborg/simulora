@@ -13,7 +13,7 @@ from itertools import pairwise
 
 from ortools.sat.python import cp_model
 
-from ..method import run_solver
+from ..method import make_solver, run_solver
 from .patterns import Rect, layer
 from .schema import Box, CartonType, Order, Pallet, Scenario
 
@@ -109,10 +109,7 @@ def _fewest(full: list[tuple[Layer, int]], partial: list[Layer], stacks: list[li
         m.add(sum(n[i] for i, stack in enumerate(stacks) if top in stack) == 1)
     mixed = [len({x.carton.id for x in stack}) - 1 for stack in stacks]
     m.minimize(sum(n[i] * (100 + mixed[i]) for i in range(len(stacks))))
-    solver = cp_model.CpSolver()
-    solver.parameters.max_time_in_seconds = seconds
-    solver.parameters.num_workers = 4
-    solver.parameters.random_seed = 1
+    solver = make_solver(seconds)
     if run_solver(solver, m, "Cartons onto as few pallets as possible") not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         return []
     return [stack for i, stack in enumerate(stacks) for _ in range(solver.value(n[i]))]

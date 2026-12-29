@@ -3,7 +3,7 @@ import { expect, type Page, test } from "@playwright/test";
 
 const shots = process.env.SHOTS;
 const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }); };
-const PLANNED = { timeout: 240_000 };
+const PLANNED = { timeout: 700_000 };
 
 test.beforeEach(({ page }) => {
   page.on("pageerror", (e) => { throw e; });
@@ -34,6 +34,17 @@ test("shift planning: plan, change an assumption, compare, export", async ({ pag
   await page.getByRole("button", { name: "Check it again now" }).click();
   await expect(page.getByText(/simulated runs gave exactly the same result/)).toBeVisible(PLANNED);
   await shot(page, "method");
+  await page.getByRole("button", { name: "Show the raw record" }).click();
+  const call = page.locator(".raw details").filter({ hasText: "Then the lowest labour cost" });
+  await call.locator("summary").click();
+  await expect(call.getByLabel("Log printed by OR-Tools")).toContainText("CpSolverResponse");
+  await page.locator(".raw summary").first().scrollIntoViewIfNeeded();
+  await shot(page, "raw-run");
+  const record = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download as JSON" }).click();
+  expect(JSON.parse(readFileSync((await (await record).path())!, "utf8")).solver_calls.length).toBeGreaterThan(1);
+  await page.getByRole("button", { name: "Make this plan again and compare" }).click();
+  await expect(page.getByText(/^Identical\./)).toBeVisible({ timeout: 700_000 });
 
   await page.getByRole("button", { name: "What it assumes" }).click();
   const quantity = page.getByLabel(/Kits$/).first();

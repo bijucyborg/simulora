@@ -8,7 +8,7 @@ from .schema import Plan, Scenario
 from .validate import validate
 
 
-def solve(s: Scenario, time_limit: float = 30, workers: int = 4, advise: bool = True) -> Plan:
+def solve(s: Scenario, time_limit: float = 30, workers: int = 1, advise: bool = True) -> Plan:
     if problems := validate(s):
         raise ValueError("; ".join(problems))
     return from_plan(solve_blocks(to_problem(s), time_limit, workers, advise))
