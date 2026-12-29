@@ -16,8 +16,19 @@ docker compose up -d --build --wait
 docker compose logs api | grep "setup code"
 ```
 
-Open <http://localhost:8080> and create the first account with the setup code. It works once. The two worked examples need no AI model. Stop with `docker compose down`.
+Open <http://localhost:8080> and create the first account with the setup code. It works once. The two worked examples need no AI model.
 The API can be tried at <http://localhost:8080/docs>.
+
+### Start and stop
+
+```sh
+scripts/start.sh             # the app
+scripts/start.sh --examples  # also the example systems described below; they use over 1 GB more memory
+scripts/stop.sh              # stop everything of or-simul; all data is kept
+```
+
+On a Mac with Colima, `start.sh` also starts Colima, and `stop.sh` stops it unless other containers are running in it.
+`scripts/stop.sh --all` stops Colima and those containers too. After changing the code, build with `docker compose build`.
 
 ### Example with connected systems
 
