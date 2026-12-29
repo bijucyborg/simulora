@@ -5,8 +5,10 @@ import uuid
 from pathlib import Path
 
 import pytest
+from conftest import as_owner
 
 from app import systems
+from data.sources import Settings
 
 pytestmark = [pytest.mark.usefixtures("worker"),
               pytest.mark.skipif(not os.environ.get("TEST_DB_PORT"), reason="no TEST_DB_PORT: needs PostgreSQL")]
@@ -72,3 +74,11 @@ def test_an_empty_field_points_at_the_mapping(client, reads, monkeypatch):
     monkeypatch.setattr(systems, "read", read)
     said = client.post("~/systems/test", json=STAFF).json()
     assert not said["ok"] and "displayName" in said["message"]
+
+
+def test_connections_saved_before_newer_settings_existed(client, settings):
+    """The screen needs every setting. One that was missing made "Your systems" blank."""
+    system_id = client.post("~/systems", json=ERP).json()["id"]
+    as_owner(settings, ("UPDATE systems SET settings = $1 WHERE id = $2", json.dumps(ERP["settings"] | {"mapping": {}}), uuid.UUID(system_id)))
+    [found] = [s for s in client.get("~/systems").json() if s["id"] == system_id]
+    assert found["settings"] == Settings.model_validate(ERP["settings"]).model_dump(mode="json")

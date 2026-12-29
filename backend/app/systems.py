@@ -52,10 +52,11 @@ class PlanRequest(BaseModel):
 
 def view(s: Stored) -> dict:
     kind = KINDS[s.kind]
-    mapping = kind.mapping | Settings.model_validate(s.settings).mapping
+    settings = Settings.model_validate(s.settings)  # fills in what older connections were saved without
+    mapping = kind.mapping | settings.mapping
     return {"id": s.id, "name": s.name, "kind": s.kind, "title": kind.title, "role": kind.role,
             "readable": None if s.readable is None else len(s.readable), "explorable": may_explore(s),
-            "settings": s.settings | {"mapping": {k: v.model_dump() for k, v in mapping.items()}}}
+            "settings": settings.model_dump(mode="json") | {"mapping": {k: v.model_dump() for k, v in mapping.items()}}}
 
 
 async def stored(session, at: Access, system_id: uuid.UUID) -> Stored:

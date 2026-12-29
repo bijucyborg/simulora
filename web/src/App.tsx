@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Account } from "./Account";
 import { chat, get, send, timeZone } from "./api";
 import { Chat, type Pending } from "./Chat";
+import { Crash } from "./Crash";
 import { NewWorkspace } from "./Gate";
 import { Members } from "./Members";
 import { ROLES, useLink, useMe } from "./me";
@@ -170,6 +171,7 @@ export function App() {
       </div>
       <main id="main" tabIndex={-1} data-split={!!(id && scenarios[id]?.length)}>
         {problem && <p className="alert" role="alert">{problem} <button onClick={() => setProblem("")}>Dismiss</button></p>}
+        <Crash key={`${at.page}/${id}`}>
         {at.page === "account" && <Account />}
         {at.page === "members" && me.can("admin") && !me.workspace.personal && <Members />}
         {at.page === "new-workspace" && <section className="settings">
@@ -185,6 +187,7 @@ export function App() {
           suggestions={packs.find((p) => p.name === scenarios[id]?.[0]?.pack)?.questions ?? []} />}
         {id && !!scenarios[id]?.length &&
           <PlanView key={`w${id}`} scenarios={scenarios[id]} busy={!!pending[id]?.busy} reload={() => loadScenarios(id)} />}
+        </Crash>
       </main>
     </div>
   );
