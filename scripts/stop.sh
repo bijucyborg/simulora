@@ -1,5 +1,5 @@
 #!/bin/sh
-# Stop or-simul and its example systems. Nothing is deleted, and a plan that is being made continues after the next start.
+# Stop Simulora and its example systems. Nothing is deleted, and a plan that is being made continues after the next start.
 # Colima holds most of the memory. It is stopped too, unless other containers are using it.
 #   scripts/stop.sh        leave Colima on if other containers are running
 #   scripts/stop.sh --all  stop Colima anyway, and those containers with it
@@ -14,11 +14,11 @@ case "${1:-}" in
 esac
 
 if ! docker info >/dev/null 2>&1; then
-  echo "Docker is not running, so or-simul is not either."
+  echo "Docker is not running, so Simulora is not either."
   exit 0
 fi
 
-echo "Stopping or-simul. This can take a minute while a plan is being made."
+echo "Stopping Simulora. This can take a minute while a plan is being made."
 docker compose -f compose.yaml -f compose.demo.yaml stop
 
 if ! command -v colima >/dev/null || [ "$(docker context show)" != colima ]; then

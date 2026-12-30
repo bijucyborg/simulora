@@ -99,6 +99,7 @@ KINDS = {
     "postgres": Kind(title="PostgreSQL database", role="any", needs=["host", "database", "username"]),
     "sqlserver": Kind(title="SQL Server database", role="any", needs=["host", "database", "username"]),
     "file": Kind(title="File", role="any", needs=[]),
+    "document": Kind(title="Document", role="any", needs=[]),
 }
 IN_PRICE = {"price_type", "price", "currency"}  # these are looked up in each entry of "prices"
 

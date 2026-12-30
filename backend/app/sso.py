@@ -26,7 +26,7 @@ from .models import FIRST, Link, Tenant, User, Workspace
 from .secrets import SecretError, decrypt, encrypt
 
 router = APIRouter(prefix="/api")
-UNDER_WAY, COOKIE = timedelta(minutes=10), "orsimul_sso"
+UNDER_WAY, COOKIE = timedelta(minutes=10), "simulora_sso"
 ALGORITHMS = ["RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512"]
 
 

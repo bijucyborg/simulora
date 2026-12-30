@@ -21,7 +21,7 @@ def _setup(run, quote):
 async def _postgres():
     import asyncpg
     port, name = int(os.environ["TEST_DB_PORT"]), f"sql_{uuid.uuid4().hex[:8]}"
-    args = {"host": "127.0.0.1", "port": port, "user": "orsimul", "password": os.environ["TEST_DB_PASSWORD"]}
+    args = {"host": "127.0.0.1", "port": port, "user": "simulora", "password": os.environ["TEST_DB_PASSWORD"]}
     c = await asyncpg.connect(**args, database="postgres")
     await c.execute(f"CREATE DATABASE {name}")
     await c.close()
@@ -72,6 +72,6 @@ async def test_reading_a_database(start, env):
 async def test_an_unencrypted_server_is_refused_when_encryption_is_asked_for():
     if not os.environ.get("TEST_DB_PORT"):
         pytest.skip("no TEST_DB_PORT")
-    c = PostgresConnection("Db", "127.0.0.1", int(os.environ["TEST_DB_PORT"]), "orsimul", "orsimul", SecretStr("test"), tls=True)
+    c = PostgresConnection("Db", "127.0.0.1", int(os.environ["TEST_DB_PORT"]), "simulora", "simulora", SecretStr("test"), tls=True)
     with pytest.raises(ConnectProblem, match="encrypted"):
         await c.collections()

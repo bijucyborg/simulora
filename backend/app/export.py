@@ -74,12 +74,52 @@ def _load(book: Workbook, s: dict, plan: dict) -> None:
         _sheet(book, "Not shipped", ["Pallet", "Reason"], [[u["pallet_id"], u["reason"]] for u in plan["unshipped"]])
 
 
+def _process(book: Workbook, s: dict, plan: dict, reliability: dict | None) -> None:
+    names = {st["id"]: st["name"] for st in s["stages"]}
+    sim_by_id = {x["stage_id"]: x for x in (reliability or {}).get("stages", [])}
+    _sheet(book, "Stages", [
+        "Stage", "Base workstations", "Added workstations", "Total workstations",
+        "Mean work min", "Simulated load %", "Mean queue", "Max queue", "Mean wait min",
+    ], [
+        [
+            names.get(p["stage_id"], p["stage_id"]), p["base_workstations"], p["added_workstations"], p["total_workstations"],
+            p["effective_minutes_per_unit"],
+            round(sim_by_id[p["stage_id"]]["busy_share"] * 100, 1) if p["stage_id"] in sim_by_id else "",
+            sim_by_id[p["stage_id"]]["mean_queue"] if p["stage_id"] in sim_by_id else "",
+            sim_by_id[p["stage_id"]]["max_queue"] if p["stage_id"] in sim_by_id else "",
+            sim_by_id[p["stage_id"]]["mean_wait_minutes"] if p["stage_id"] in sim_by_id else "",
+        ]
+        for p in plan["stages"]
+    ])
+    if reliability and reliability.get("timeline"):
+        _sheet(book, "Timeline", ["Time", "Completed", "Reworked", "Total in queues"], [
+            [t["label"], t["completed"], t["reworked"], t["in_queues"]] for t in reliability["timeline"]
+        ])
+    if reliability and reliability.get("frontier"):
+        _sheet(book, "Capacity curve", ["Extra workstations", "Where added", "Throughput / day", "Mean wait min", "Peak load %"], [
+            [
+                f["extra_workstations"],
+                ", ".join(f"+{n} {names.get(k, k)}" for k, n in f["allocation"].items()) or "Baseline",
+                f["throughput_per_day"], f["mean_wait_minutes"], round(f["peak_utilization"] * 100, 1),
+            ]
+            for f in reliability["frontier"]
+        ])
+    _sheet(book, "Routes", ["Route", "Share %", "Stages"], [
+        [r["name"], r["share_percent"], " -> ".join(names.get(sid, sid) for sid in r["stages"])] for r in s["routes"]
+    ])
+
+
 def workbook(pack: str, scenario: dict, result: dict) -> bytes:
     book = Workbook()
     book.remove(book.active)
     _sheet(book, "Summary", ["Figure", "Value"], [["Scenario", scenario["name"]], *(
         [f.label, f.text] for f in map(Figure.model_validate, result["figures"]))])
-    (_shift if pack == "shift_planning" else _load)(book, scenario, result["plan"])
+    if pack == "shift_planning":
+        _shift(book, scenario, result["plan"])
+    elif pack == "process_simulation":
+        _process(book, scenario, result["plan"], result.get("reliability"))
+    else:
+        _load(book, scenario, result["plan"])
     if method := result.get("method"):  # plans made before this was recorded have none
         _sheet(book, "How it was made", ["Step", "Detail", "Outcome"], [
             *(["Tool", f"{t['name']} {t['version']} {t['role']}", f"{t['licence']} licence, {t['maker']}"] for t in method["tools"]),

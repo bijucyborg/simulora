@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from .config import Settings
 
-APP_ROLE = "orsimul_app"  # what the service signs in as: no superuser, not the owner of the tables
+APP_ROLE = "simulora_app"  # what the service signs in as: no superuser, not the owner of the tables
 
 
 def make_engine(settings: Settings) -> AsyncEngine:

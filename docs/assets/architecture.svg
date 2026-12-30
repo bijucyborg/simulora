@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 560" width="1120" height="560" role="img" aria-label="Simulora System Architecture">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#555555"/>
+    </marker>
+    <marker id="arrow-yellow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#c99e00"/>
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2f7d4f"/>
+    </marker>
+    <style>
+      .bg { fill: #ffffff; }
+      .panel { fill: #f7f7f7; stroke: #dcdcdc; stroke-width: 1.5; rx: 12; }
+      .panel-dark { fill: #1b1b1b; stroke: #1b1b1b; stroke-width: 1.5; rx: 12; }
+      .box { fill: #ffffff; stroke: #c8c8c8; stroke-width: 1.3; rx: 8; }
+      .box-accent { fill: #fef9db; stroke: #e0b800; stroke-width: 1.5; rx: 8; }
+      .box-verify { fill: #edf7f0; stroke: #2f7d4f; stroke-width: 1.5; rx: 8; }
+      .box-dark-inner { fill: #292929; stroke: #444444; stroke-width: 1.2; rx: 8; }
+      .title { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 16px; font-weight: 800; fill: #1b1b1b; }
+      .title-inv { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; font-weight: 800; fill: #f5cf2f; }
+      .label { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 13px; font-weight: 700; fill: #1b1b1b; }
+      .label-inv { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 13px; font-weight: 700; fill: #ffffff; }
+      .sub { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 11.5px; fill: #555555; }
+      .sub-inv { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 11px; fill: #cccccc; }
+      .badge { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px; font-weight: 700; fill: #1b1b1b; }
+      .line { stroke: #555555; stroke-width: 1.8; fill: none; }
+      .line-yellow { stroke: #c99e00; stroke-width: 2; fill: none; }
+      .line-green { stroke: #2f7d4f; stroke-width: 2; fill: none; }
+    </style>
+  </defs>
+
+  <rect class="bg" width="1120" height="560" rx="14"/>
+
+  <!-- Header -->
+  <text x="32" y="40" class="title" font-size="20">Simulora Architecture — Trustworthy Chat-First Planning &amp; Simulation</text>
+  <text x="32" y="60" class="sub">The AI never writes solver code or invents figures. Deterministic optimization &amp; simulation run in an air-gapped worker with no AI keys.</text>
+
+  <!-- Column 1: Clients & External Data -->
+  <rect x="32" y="84" width="220" height="200" class="panel"/>
+  <text x="48" y="110" class="title">1. Users &amp; UI</text>
+  <rect x="48" y="124" width="188" height="44" class="box"/>
+  <text x="60" y="143" class="label">React + Three.js Web App</text>
+  <text x="60" y="159" class="sub">Chat, Roster, 3D Loader, Excel</text>
+  <rect x="48" y="178" width="188" height="44" class="box"/>
+  <text x="60" y="197" class="label">Workspaces &amp; RBAC</text>
+  <text x="60" y="213" class="sub">Viewer · Planner · Integrator · Admin</text>
+  <rect x="48" y="232" width="188" height="38" class="box"/>
+  <text x="60" y="255" class="sub">OIDC SSO / Argon2 / One-time Links</text>
+
+  <rect x="32" y="308" width="220" height="220" class="panel"/>
+  <text x="48" y="334" class="title">2. Read-Only Data</text>
+  <rect x="48" y="348" width="188" height="38" class="box"/>
+  <text x="60" y="371" class="label">Excel &amp; CSV Uploads</text>
+  <rect x="48" y="394" width="188" height="38" class="box"/>
+  <text x="60" y="417" class="label">Odoo ERP (Connectors)</text>
+  <rect x="48" y="440" width="188" height="38" class="box"/>
+  <text x="60" y="463" class="label">PostgreSQL &amp; SQL Server</text>
+  <rect x="48" y="486" width="188" height="30" class="box"/>
+  <text x="60" y="505" class="sub">REST / OData (SSRF-guarded)</text>
+
+  <!-- Column 2: API & AI Guardrails -->
+  <rect x="292" y="84" width="270" height="300" class="panel"/>
+  <text x="308" y="110" class="title">3. FastAPI Control Plane</text>
+  <rect x="308" y="124" width="238" height="54" class="box-accent"/>
+  <text x="320" y="144" class="label">Genkit AI Assistant (BYO LLM)</text>
+  <text x="320" y="160" class="sub">Gemini · Claude · OpenAI · Bedrock · Ollama</text>
+  <rect x="308" y="188" width="238" height="56" class="box"/>
+  <text x="320" y="208" class="label">Zero-Hallucination Guardrails</text>
+  <text x="320" y="224" class="sub">provenance.py · grounding.py · PII mask</text>
+  <text x="320" y="238" class="sub">Flags assumed values &amp; unverified numbers</text>
+  <rect x="308" y="254" width="238" height="54" class="box"/>
+  <text x="320" y="274" class="label">DuckDB Safe Data Shaper</text>
+  <text x="320" y="290" class="sub">Parameterized steps — zero raw SQL</text>
+  <rect x="308" y="318" width="238" height="52" class="box"/>
+  <text x="320" y="338" class="label">Audit Trail &amp; Excel Export</text>
+  <text x="320" y="354" class="sub">Full call trace + raw solver JSON logs</text>
+
+  <!-- Postgres + PgQueuer -->
+  <rect x="292" y="408" width="270" height="120" class="panel"/>
+  <text x="308" y="434" class="title">4. PostgreSQL 17 + PgQueuer</text>
+  <rect x="308" y="448" width="238" height="64" class="box"/>
+  <text x="320" y="468" class="label">Row-Level Security (simulora_app)</text>
+  <text x="320" y="484" class="sub">Workspace isolation enforced in DB</text>
+  <text x="320" y="500" class="sub">Atomic scenario + job queue transactions</text>
+
+  <!-- Column 3: Air-gapped Planning & Simulation Worker -->
+  <rect x="604" y="84" width="484" height="444" class="panel-dark"/>
+  <text x="624" y="112" class="title-inv">5. Air-Gapped Planning &amp; Simulation Worker</text>
+  <rect x="932" y="94" width="136" height="24" rx="12" fill="#f5cf2f"/>
+  <text x="945" y="110" class="badge">NO AI KEYS HERE</text>
+
+  <!-- Block Engine -->
+  <rect x="624" y="132" width="444" height="64" class="box-dark-inner"/>
+  <text x="640" y="154" class="label-inv">Composable Block Engine &amp; Domain Packs</text>
+  <text x="640" y="174" class="sub-inv">Blocks: flow · stock · people · rules    |    Packs: Shift Planning · 3D Load Planning</text>
+
+  <!-- OR-Tools & SimPy Loop -->
+  <rect x="624" y="216" width="206" height="114" class="box-dark-inner"/>
+  <text x="640" y="240" class="label-inv" fill="#f5cf2f">Google OR-Tools (CP-SAT)</text>
+  <text x="640" y="260" class="sub-inv">• Multi-round optimization</text>
+  <text x="640" y="276" class="sub-inv">• Deterministic work limit</text>
+  <text x="640" y="292" class="sub-inv">• Adds buffer where SimPy</text>
+  <text x="640" y="308" class="sub-inv">  exposes bottlenecks</text>
+
+  <rect x="862" y="216" width="206" height="114" class="box-dark-inner"/>
+  <text x="878" y="240" class="label-inv" fill="#f5cf2f">SimPy Monte Carlo Engine</text>
+  <text x="878" y="260" class="sub-inv">• Plays plan hundreds of times</text>
+  <text x="878" y="276" class="sub-inv">• Absences, delays, variance</text>
+  <text x="878" y="292" class="sub-inv">• Fixed RNG seeds</text>
+  <text x="878" y="308" class="sub-inv">• Separate scoring vs reporting</text>
+
+  <!-- Feedback Loop Arrows -->
+  <path d="M 830 256 L 860 256" class="line-yellow" marker-end="url(#arrow-yellow)"/>
+  <path d="M 862 292 L 832 292" class="line-yellow" marker-end="url(#arrow-yellow)"/>
+  <text x="833" y="249" class="sub-inv" font-size="9.5" fill="#f5cf2f">plan</text>
+  <text x="831" y="308" class="sub-inv" font-size="9.5" fill="#f5cf2f">risk</text>
+
+  <!-- Independent Verifier -->
+  <rect x="624" y="352" width="444" height="72" class="box-verify"/>
+  <text x="640" y="376" class="label" fill="#1e5c37">Independent Rule Verifier (Zero Shared Code with Solver)</text>
+  <text x="640" y="394" class="sub">Ledger-based check across every constraint · Refuses any plan that breaks a rule</text>
+  <text x="640" y="410" class="sub">Monotonicity, zero-variance sanity, and target checks recorded automatically</text>
+
+  <!-- Deterministic Fingerprints -->
+  <rect x="624" y="444" width="444" height="64" class="box-dark-inner"/>
+  <text x="640" y="468" class="label-inv">SHA-256 Deterministic Fingerprints</text>
+  <text x="640" y="488" class="sub-inv">Input hash · Plan &amp; Simulation hash · Code hash  →  One-click "Re-run &amp; Compare"</text>
+
+  <!-- Connecting Arrows between columns -->
+  <path d="M 252 184 L 290 184" class="line" marker-end="url(#arrow)"/>
+  <path d="M 252 408 L 272 408 L 272 280 L 290 280" class="line" marker-end="url(#arrow)"/>
+  <path d="M 427 384 L 427 406" class="line" marker-end="url(#arrow)"/>
+  <path d="M 562 468 L 584 468 L 584 164 L 622 164" class="line" marker-end="url(#arrow)"/>
+  <path d="M 746 196 L 746 214" class="line-yellow" marker-end="url(#arrow-yellow)"/>
+  <path d="M 846 330 L 846 350" class="line-green" marker-end="url(#arrow-green)"/>
+  <path d="M 846 424 L 846 442" class="line-green" marker-end="url(#arrow-green)"/>
+</svg>

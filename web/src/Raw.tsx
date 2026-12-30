@@ -52,7 +52,7 @@ export function RawAnswer({ conversation, place }: { conversation: string; place
   if (!record) return <><button onClick={load} disabled={busy}>{busy ? "Loading" : "Show every call"}</button>{problem && <p className="alert" role="alert">{problem}</p>}</>;
   return (
     <div className="raw">
-      <p>In the order it happened. “AI model” lines are what the AI asked for. “Software” lines ran in or-simul, with exactly these arguments and results.</p>
+      <p>In the order it happened. “AI model” lines are what the AI asked for. “Software” lines ran in Simulora, with exactly these arguments and results.</p>
       {record.calls.map((c, i) => <Call key={i} call={c} />)}
       <button onClick={() => save(`answer-${place}-calls.json`, record)}>Download as JSON</button>
     </div>
@@ -69,7 +69,7 @@ export function RawRun({ run }: { run: string }) {
       {record.solver_calls.flatMap((s) => s.raw.map((c, i) => (
         <details className="call" key={`${s.goal}${i}`}><summary><span><b>OR-Tools</b> {s.goal}</span><small>Call {i + 1} of {s.calls}</small></summary>
           <Block title="Settings" value={c.parameters} /><Block title="Log printed by OR-Tools" value={c.log} /></details>)))}
-      {record.solver_calls.length === 0 && <p>This plan was made before or-simul kept the solver logs. Plan it again to get them.</p>}
+      {record.solver_calls.length === 0 && <p>This plan was made before Simulora kept the solver logs. Plan it again to get them.</p>}
       {!!record.output.reliability && <details className="call"><summary><span><b>SimPy</b> Settings and results of the simulation</span></summary>
         <Block title="Settings" value={record.simulation_settings ?? "The standard settings"} /><Block title="Results" value={record.output.reliability} /></details>}
       <details className="call"><summary><span><b>Output</b> The finished plan</span></summary><Block title="Plan" value={record.output.plan} /></details>

@@ -16,7 +16,7 @@ const REASONS: Record<string, string> = {
 function Page({ title, children }: { title: string; children: ReactNode }) {
   return (
     <main className="gate">
-      <p className="brand"><img src="/icon.svg" alt="" width="28" height="28" />or-simul</p>
+      <p className="brand"><img src="/icon.svg" alt="" width="28" height="28" />Simulora</p>
       <h1>{title}</h1>
       {children}
     </main>

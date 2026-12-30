@@ -122,11 +122,11 @@ def test_shift_export_has_no_formulas():
 
 @needs_db
 def test_interface_is_served_with_a_content_policy(signed_app, tmp_path, monkeypatch):
-    (tmp_path / "index.html").write_text("<title>or-simul</title>")
+    (tmp_path / "index.html").write_text("<title>Simulora</title>")
     monkeypatch.setattr(main, "WEB", tmp_path)
     with signed_app() as c:
         page = c.get("/")
-        assert "or-simul" in page.text and "default-src 'self'" in page.headers["content-security-policy"]
+        assert "Simulora" in page.text and "default-src 'self'" in page.headers["content-security-policy"]
         assert c.get("/api/packs").json()[0]["about"]
         assert c.get("/health/live").status_code == 200
 

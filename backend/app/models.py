@@ -13,7 +13,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 FIRST = uuid.UUID(int=1)  # the organisation of this installation, and its first workspace
-WALLED = ("model_settings", "conversations", "systems", "uploads", "data_sets", "scenarios", "runs", "activity")
+WALLED = ("model_settings", "conversations", "systems", "uploads", "data_sets", "scenarios", "runs", "activity", "api_tokens")
 
 
 class Base(DeclarativeBase):
@@ -183,3 +183,18 @@ class Run(Base):
     error: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     finished_at: Mapped[datetime | None]
+
+
+class ApiToken(Base):
+    """A scoped API key for one workspace (MCP server, SDK, scripts). Stored only as a SHA-256 hash."""
+    __tablename__ = "api_tokens"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(100))
+    role: Mapped[str] = mapped_column(String(20))
+    prefix: Mapped[str] = mapped_column(String(16))
+    token: Mapped[bytes] = mapped_column(unique=True)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    expires_at: Mapped[datetime | None]
+    last_used_at: Mapped[datetime | None]

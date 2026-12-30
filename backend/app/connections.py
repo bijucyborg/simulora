@@ -14,6 +14,7 @@ from sqlalchemy import delete, func, select
 from agent import provenance
 from connect import Collection, Connection, ConnectProblem
 from connect.choose import Limited, suggested
+from connect.documents import extract_document, is_document_name
 from connect.explain import explain, title
 from connect.files import FileConnection
 from connect.odata import ODataConnection
@@ -268,31 +269,54 @@ async def choose(system_id: uuid.UUID, body: Choice, at: Connector) -> dict:
 
 @router.post("/files", status_code=201)
 async def upload(request: Request, at: Uploader, name: str = Query(min_length=1, max_length=300)) -> dict:
-    """The body is the file. One with the same name is replaced, so that saved matches read the new content."""
+    """The body is the file (spreadsheet, CSV, PDF, Word, or Markdown). Same name replaces the old one."""
     clean_name = "".join(c for c in PurePath(name.replace("\\", "/")).name if c.isprintable())[-100:].strip()
-    if not clean_name.lower().endswith((".xlsx", ".xlsm", ".csv", ".tsv", ".txt")):
-        raise HTTPException(422, "Choose an Excel workbook (.xlsx) or a CSV file.")
+    lower = clean_name.lower()
+    if not lower.endswith((".xlsx", ".xlsm", ".csv", ".tsv", ".txt", ".pdf", ".docx", ".md")):
+        raise HTTPException(422, "Choose an Excel, CSV, PDF, Word (.docx), Markdown, or text file.")
     content = bytearray()
     async for part in request.stream():
         content += part
         if len(content) > MAX_FILE:
             raise HTTPException(413, "This file is larger than 20 MB.")
+    raw = bytes(content)
     try:
-        found = await (await asyncio.to_thread(FileConnection, clean_name, bytes(content))).collections()
-        if not found:
-            raise ConnectProblem(f"{clean_name} holds no rows.")
+        kind = "document" if is_document_name(clean_name) else "file"
+        sheets: list[str] = []
+        pages = 0
+        if kind == "file":
+            try:
+                found = await (await asyncio.to_thread(FileConnection, clean_name, raw)).collections()
+                if not found:
+                    raise ConnectProblem(f"{clean_name} holds no rows.")
+                sheets = [c.id for c in found]
+            except ConnectProblem:
+                if lower.endswith(".txt"):
+                    kind = "document"
+                else:
+                    raise
+        if kind == "document":
+            doc = await asyncio.to_thread(extract_document, clean_name, raw)
+            pages = len(doc.pages)
         async with at.sessions.begin() as session:
             row = await session.scalar(select(Stored).where(
-                Stored.workspace_id == at.workspace_id, Stored.kind == "file", Stored.name == clean_name))
+                Stored.workspace_id == at.workspace_id, Stored.kind.in_(("file", "document")), Stored.name == clean_name))
             replaced = row is not None
             if row is None:
-                row = Stored(id=uuid.uuid4(), workspace_id=at.workspace_id, name=clean_name, kind="file",
+                row = Stored(id=uuid.uuid4(), workspace_id=at.workspace_id, name=clean_name, kind=kind,
                              settings=Settings().model_dump(), secret=encrypt(at.settings, SecretStr("")))
                 session.add(row)
                 await session.flush()
-            await session.merge(Upload(system_id=row.id, workspace_id=at.workspace_id, content=bytes(content)))
+            else:
+                row.kind = kind
+            await session.merge(Upload(system_id=row.id, workspace_id=at.workspace_id, content=raw))
             at.note(session, f"{'replaced' if replaced else 'uploaded'} {clean_name}")
-            return {"id": row.id, "name": row.name, "replaced": replaced, "sheets": [c.id for c in found]}
+            out: dict = {"id": row.id, "name": row.name, "kind": kind, "replaced": replaced}
+            if sheets:
+                out["sheets"] = sheets
+            if pages:
+                out["pages"] = pages
+            return out
     except ConnectProblem as error:
         raise HTTPException(422, str(error)) from None
     except SecretError as error:
@@ -302,7 +326,7 @@ async def upload(request: Request, at: Uploader, name: str = Query(min_length=1,
 @router.delete("/files/{system_id}", status_code=204)
 async def remove_file(system_id: uuid.UUID, at: Uploader) -> None:
     row = await _row(at, system_id)
-    if row.kind != "file":
+    if row.kind not in ("file", "document"):
         raise HTTPException(404, "There is no such file.")
     async with at.sessions.begin() as session:
         await session.execute(delete(Stored).where(Stored.id == row.id, Stored.workspace_id == at.workspace_id))

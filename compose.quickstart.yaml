@@ -1,0 +1,22 @@
+# Prebuilt multi-arch GHCR images override for zero-build local quickstart.
+# Usage:
+#   docker compose -f compose.yaml -f compose.quickstart.yaml up -d --wait
+# Or simply:
+#   ./scripts/quickstart.sh --prebuilt
+
+services:
+  migrate:
+    image: ghcr.io/${SIMULORA_IMAGE_REPO:-bijucyborg/simulora}:${SIMULORA_VERSION:-latest}
+    pull_policy: missing
+
+  api:
+    image: ghcr.io/${SIMULORA_IMAGE_REPO:-bijucyborg/simulora}:${SIMULORA_VERSION:-latest}
+    pull_policy: missing
+
+  worker:
+    image: ghcr.io/${SIMULORA_IMAGE_REPO:-bijucyborg/simulora}:${SIMULORA_VERSION:-latest}
+    pull_policy: missing
+
+  connectors:
+    image: ghcr.io/${SIMULORA_IMAGE_REPO:-bijucyborg/simulora}-connectors:${SIMULORA_VERSION:-latest}
+    pull_policy: missing

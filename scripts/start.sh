@@ -1,5 +1,5 @@
 #!/bin/sh
-# Start or-simul, and Colima first if it is not running.
+# Start Simulora, and Colima first if it is not running.
 #   scripts/start.sh             the app
 #   scripts/start.sh --examples  also the example ERP, workforce planner and TMS, with their dates moved to next week
 set -eu
@@ -13,17 +13,25 @@ case "${1:-}" in
 esac
 
 if ! docker info >/dev/null 2>&1; then
-  if ! command -v colima >/dev/null || [ "$(docker context show)" != colima ]; then
-    echo "Docker is not running. Start it, then try again." >&2
+  colima_sock="${HOME}/.colima/default/docker.sock"
+  if [ -S "$colima_sock" ]; then
+    export DOCKER_HOST="unix://${colima_sock}"
+  elif command -v colima >/dev/null 2>&1; then
+    echo "Starting Colima. Other containers that were running when it stopped may start too."
+    colima start
+    if [ -S "$colima_sock" ] && ! docker info >/dev/null 2>&1; then
+      export DOCKER_HOST="unix://${colima_sock}"
+    fi
+  fi
+  if ! docker info >/dev/null 2>&1; then
+    echo "Docker is not running. Start it (or run 'docker context use colima'), then try again." >&2
     exit 1
   fi
-  echo "Starting Colima. Other containers that were running when it stopped may start too."
-  colima start
 fi
 
 compose() { docker compose -f compose.yaml -f compose.demo.yaml "$@"; }
 
-echo "Starting or-simul"
+echo "Starting Simulora"
 compose up -d --wait api worker connectors
 if [ -n "$examples" ]; then
   echo "Starting the example systems. The very first time takes a few minutes."

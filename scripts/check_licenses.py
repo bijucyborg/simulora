@@ -141,7 +141,7 @@ def main(argv: list[str] | None = None) -> int:
     failures = 0
     sources = [(str(p), npm_packages(p)) for p in args.npm]
     if args.python:
-        sources.append(("python environment", python_packages({"or-simul"})))
+        sources.append(("python environment", python_packages({"simulora"})))
     for label, packages in sources:
         count = 0
         for name, version, licence in packages:

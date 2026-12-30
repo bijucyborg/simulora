@@ -1,8 +1,8 @@
 x-app: &app
-  image: or-simul:${OR_SIMUL_VERSION:-dev}
+  image: simulora:${SIMULORA_VERSION:-dev}
   environment: &db  # a restricted role: it sees one workspace at a time and cannot change the tables
     DB_HOST: postgres
-    DB_USER: orsimul_app
+    DB_USER: simulora_app
     DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env, see .env.example}
 
 services:
@@ -10,13 +10,13 @@ services:
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: orsimul
-      POSTGRES_DB: orsimul
+      POSTGRES_USER: simulora
+      POSTGRES_DB: simulora
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U orsimul -d orsimul"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U simulora -d simulora"]
       interval: 5s
       retries: 20
 
@@ -26,7 +26,7 @@ services:
     command: ["python", "-m", "app.migrate"]
     environment:  # the owner of the database, only for this short job
       DB_HOST: postgres
-      DB_USER: orsimul
+      DB_USER: simulora
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD}
     depends_on:
@@ -37,7 +37,7 @@ services:
     restart: unless-stopped
     environment:  # only this service talks to AI models
       <<: *db
-      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:${OR_SIMUL_PORT:-8080}}
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:${SIMULORA_PORT:-8080}}
       SECRET_KEY: ${SECRET_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
@@ -45,7 +45,7 @@ services:
       CONNECTOR_URL: http://connectors:8100
       BLOCK_PRIVATE_NETWORKS: ${BLOCK_PRIVATE_NETWORKS:-}
     ports:
-      - "127.0.0.1:${OR_SIMUL_PORT:-8080}:8000"  # this machine only: passwords must not travel without https
+      - "127.0.0.1:${SIMULORA_PORT:-8080}:8000"  # this machine only: passwords must not travel without https
     depends_on:
       migrate: {condition: service_completed_successfully}
     healthcheck:
@@ -54,7 +54,7 @@ services:
       retries: 6
 
   connectors:  # reads business systems; not reachable from outside this network
-    image: or-simul-connectors:${OR_SIMUL_VERSION:-dev}
+    image: simulora-connectors:${SIMULORA_VERSION:-dev}
     build: connectors
     restart: unless-stopped
     healthcheck:
@@ -70,7 +70,7 @@ services:
     depends_on:
       migrate: {condition: service_completed_successfully}
     healthcheck:
-      test: ["CMD", "python", "-c", "import os,sys,time; sys.exit(time.time() - os.path.getmtime('/tmp/orsimul-worker-alive') > 30)"]
+      test: ["CMD", "python", "-c", "import os,sys,time; sys.exit(time.time() - os.path.getmtime('/tmp/simulora-worker-alive') > 30)"]
       interval: 15s
 
 volumes:

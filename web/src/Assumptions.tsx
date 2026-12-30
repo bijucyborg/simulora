@@ -54,7 +54,8 @@ export function Assumptions({ scenario, onPlanned }: { scenario: Scenario; onPla
   const [problem, setProblem] = useState("");
   const paths = Object.keys(edits);
   const invalid = paths.some((p) => edits[p].problem);
-  const { start_date, currency } = scenario.data;
+  const start_date = scenario.data.start_date;
+  const currency = "currency" in scenario.data ? scenario.data.currency : "";
   const days = scenario.pack === "shift_planning" ? scenario.data.days : 0;
 
   const edit = (entry: Entry) => (next: Edits[string]) => setEdits(({ [entry.path]: _, ...rest }) =>

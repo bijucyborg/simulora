@@ -1,5 +1,5 @@
 [project]
-name = "or-simul"
+name = "simulora"
 version = "0.1.0"
 description = "Chat-first planning and simulation"
 license = "Apache-2.0"
@@ -33,6 +33,7 @@ dependencies = [
   "python-tds>=1.17.1",
   "certifi>=2026.11.20",
   "pyopenssl>=26.2.0",
+  "pypdf",
 ]
 
 [dependency-groups]

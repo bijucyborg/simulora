@@ -100,7 +100,7 @@ export function Chat({ id, messages, pending, model, suggestions, onAsk, onStop,
             {!!m.found?.length && <div className="note found"><strong>What I found</strong><ul>{m.found.map((f) => <li key={f}>{f}</li>)}</ul></div>}
             {!!m.steps?.length && <details className="how"><summary>Under the hood</summary>
               <ul className="steps">{m.steps.map((x) => <li key={x}>{x}</li>)}</ul>
-              <p>or-simul wrote these steps down from what it really does with your data.</p></details>}
+              <p>Simulora wrote these steps down from what it really does with your data.</p></details>}
             {m.connect && i === messages.length - 1 && !pending && can("plan") && <BringData onAsk={onAsk} onSystems={onSystems} />}
             {!!m.choices?.length && i === messages.length - 1 && !pending && can("plan") && (
               <div className="choices" role="group" aria-label="Answers">
@@ -123,7 +123,8 @@ export function Chat({ id, messages, pending, model, suggestions, onAsk, onStop,
       </div>
       {!can("plan") ? <p className="note">You can read this chat. To ask questions or change the plan, ask an admin for the role Planner.</p>
         : off ? <p className="note">To ask questions, {can("admin") ? <>first <a href={link("/settings")}>set up an AI model</a></> : "an admin must first set up an AI model"}.</p>
-        : <Composer label="Your message" placeholder="What if two people are off sick?" busy={pending?.busy} onAsk={onAsk} onStop={onStop} />}
+        : <Composer label="Your message" placeholder="Ask a question, or attach/drop a PDF, Word, Excel, or CSV file here."
+            busy={pending?.busy} canUpload={can("upload")} onUploaded={onSystems} onAsk={onAsk} onStop={onStop} />}
       <p className="quiet shared">{workspace.personal ? "Only you can read this chat." : "Everyone in this workspace can read this chat."}</p>
     </section>
   );

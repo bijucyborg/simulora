@@ -12,8 +12,8 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
-from . import auth, chat, connections, plans, sso, systems, workspaces
-from .access import SignedIn, public
+from . import auth, chat, connections, plans, sso, systems, tokens, workspaces
+from .access import IN_WORKSPACE, SignedIn, Viewer, public
 from .auth import offer_setup
 from .config import Settings
 from .db import make_engine, make_sessions
@@ -46,8 +46,8 @@ def create_app(settings: Settings | None = None, model=None) -> FastAPI:
         yield
         await engine.dispose()
 
-    app = FastAPI(title="or-simul", lifespan=lifespan)
-    for part in (auth, sso, workspaces, chat, plans, systems, connections):
+    app = FastAPI(title="Simulora", lifespan=lifespan)
+    for part in (auth, sso, workspaces, tokens, chat, plans, systems, connections):
         app.include_router(part.router)
     head = ScriptDirectory.from_config(alembic_config()).get_current_head()
 
@@ -67,9 +67,16 @@ def create_app(settings: Settings | None = None, model=None) -> FastAPI:
             raise HTTPException(503, "The database needs to be migrated.")
         return {"status": "ok"}
 
+    def _pack_list():
+        return [{"name": name, "title": p.title, "about": p.about, "questions": p.questions} for name, p in PACKS.items()]
+
     @app.get("/api/packs")
     async def packs(user: SignedIn):
-        return [{"name": name, "title": p.title, "about": p.about, "questions": p.questions} for name, p in PACKS.items()]
+        return _pack_list()
+
+    @app.get(f"{IN_WORKSPACE}/packs")
+    async def workspace_packs(at: Viewer):
+        return _pack_list()
 
     if WEB.is_dir():
         app.mount("/", StaticFiles(directory=WEB, html=True))

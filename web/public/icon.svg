@@ -1,1 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="#1b1b1b"/><path d="M6 19h9v7H6zM17 19h9v7h-9z" fill="#f5cf2f"/><path d="M11.500 9h9v8h-9z" fill="#fff"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Simulora">
+  <rect width="32" height="32" rx="7" fill="#1b1b1b"/>
+  <rect x="5.5" y="18.5" width="9.5" height="7.5" rx="1.5" fill="#f5cf2f"/>
+  <rect x="17" y="18.5" width="9.5" height="7.5" rx="1.5" fill="#f5cf2f"/>
+  <rect x="11.25" y="8" width="9.5" height="8" rx="1.5" fill="#ffffff"/>
+  <path d="M16 5.5v1.2" stroke="#f5cf2f" stroke-width="1.6" stroke-linecap="round"/>
+</svg>

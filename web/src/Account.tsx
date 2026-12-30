@@ -15,7 +15,7 @@ function CompanySignIn() {
   return (
     <details>
       <summary>Company sign-in<small>{sso.settings ? "On" : "Off"}</small></summary>
-      <p className="quiet">For Microsoft Entra, Google, Okta, Keycloak and others that speak OpenID Connect. Register or-simul there with this return address:</p>
+      <p className="quiet">For Microsoft Entra, Google, Okta, Keycloak and others that speak OpenID Connect. Register Simulora there with this return address:</p>
       <p><code>{sso.return_address}</code></p>
       <Form key={JSON.stringify(sso.settings)} action="Check and save" onSend={async (d) => {
         await send("/api/sso", { ...d, secret: d.secret || undefined }, "PUT");

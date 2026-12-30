@@ -1,0 +1,77 @@
+name: Bug Report
+description: Report a bug, solver discrepancy, UI issue, or crash in Simulora
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue! Please include as much detail as possible—and **never paste API keys, passwords, or private business data**.
+        For security vulnerabilities, please follow [SECURITY.md](../../SECURITY.md) instead of opening a public issue.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected Area
+      options:
+        - Optimization & Block Engine (OR-Tools)
+        - Simulation & Verification (SimPy / verify.py)
+        - Shift Planning Pack
+        - 3D Load Planning Pack / 3D Viewer
+        - Chat Assistant & AI Grounding
+        - Business System Connectors / File Uploads
+        - Authentication, Workspaces, RBAC, or OIDC SSO
+        - Web Interface / Accessibility
+        - Docker / Deployment / Scripts
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear and concise description of the bug.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Minimal steps (or worked-example modifications) to reproduce the issue.
+      placeholder: |
+        1. Open the Shift planning worked example
+        2. Under "What it assumes", change ...
+        3. Click "Make a new version"
+        4. Observe ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What you expected to happen instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Docker/Podman version, CPU architecture (x86_64/arm64), browser, and Simulora commit/version.
+      placeholder: |
+        - Simulora version / commit:
+        - OS & Arch: (e.g., Ubuntu 24.04 x86_64 / macOS arm64)
+        - Docker / Podman version:
+        - AI Provider & Model (if chat-related):
+        - Plan Fingerprints (optional, from "How it was worked out"):
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Sanitized container logs or screenshots. Remember to redact secrets and private names.
+      render: shell

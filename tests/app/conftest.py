@@ -21,7 +21,7 @@ from app.models import FIRST
 @pytest.fixture(scope="module")
 def settings():
     """A database of its own, migrated from empty and dropped afterwards."""
-    base = Settings(db_user="orsimul", db_port=int(os.environ.get("TEST_DB_PORT") or 0),
+    base = Settings(db_user="simulora", db_port=int(os.environ.get("TEST_DB_PORT") or 0),
                     db_password=SecretStr(os.environ.get("TEST_DB_PASSWORD", "")),
                     secret_key=SecretStr(Fernet.generate_key().decode()), gemini_api_key=SecretStr(""),
                     anthropic_api_key=SecretStr(""), openai_api_key=SecretStr(""))

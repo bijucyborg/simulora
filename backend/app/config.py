@@ -9,9 +9,9 @@ from sqlalchemy import URL
 class Settings(BaseSettings):
     db_host: str = "127.0.0.1"
     db_port: int = 5432
-    db_user: str = "orsimul"
+    db_user: str = "simulora"
     db_password: SecretStr = SecretStr("")
-    db_name: str = "orsimul"
+    db_name: str = "simulora"
     # Only for `app.migrate`, which runs as the owner of the database: the password it gives the restricted role.
     app_db_password: SecretStr = SecretStr("")
 

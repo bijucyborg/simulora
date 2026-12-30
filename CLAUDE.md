@@ -1,4 +1,4 @@
-# or-simul
+# Simulora
 
 Chat-first, open-source planning (OR-Tools) and simulation (SimPy). Apache-2.0.
 
@@ -18,7 +18,7 @@ Chat-first, open-source planning (OR-Tools) and simulation (SimPy). Apache-2.0.
 
 - Set up: `uv sync` (prebuilt wheels only)
 - Test: `.venv/bin/python -m pytest -q -n 2`
-- Database tests run only when a PostgreSQL is given: `TEST_DB_PORT` and `TEST_DB_PASSWORD` (user `orsimul`).
+- Database tests run only when a PostgreSQL is given: `TEST_DB_PORT` and `TEST_DB_PASSWORD` (user `simulora`).
 - Lint: `.venv/bin/ruff check . ../tests ../scripts ../demo`
 - Licences: `uv sync --no-dev && .venv/bin/python ../scripts/check_licenses.py --python --npm ../connectors/package-lock.json --npm ../web/package-lock.json`
 
@@ -46,7 +46,7 @@ Chat-first, open-source planning (OR-Tools) and simulation (SimPy). Apache-2.0.
 
 - Every endpoint declares who may use it with a type from `access.py`, and `tests/app/test_access.py` lists them by hand.
   Workspace endpoints take `at: Viewer | Planner | Connector | Admin` and use `at.sessions` and `at.find` only.
-- The service signs in to PostgreSQL as `orsimul_app`. Row-level security shows it one workspace at a time; a new table
+- The service signs in to PostgreSQL as `simulora_app`. Row-level security shows it one workspace at a time; a new table
   with a `workspace_id` needs a policy (`_wall` in migration 0004) and an entry in `WALLED`.
 - Links, sessions and passwords are stored as hashes. Company accounts are matched by issuer and subject, never by email.
 - The API port stays bound to 127.0.0.1: there is no https here.
@@ -79,8 +79,8 @@ Chat-first, open-source planning (OR-Tools) and simulation (SimPy). Apache-2.0.
 - A scenario that has been planned is never changed; `update_scenario` copies it.
 - Never pass on or log the text of a provider error (`explain_error`). A stored key is never used for another
   provider or address (`app/chat.py`, `_key_for`).
-- Live check against the running stack: `backend/.venv/bin/python evals/run.py [case ...]`, with `OR_SIMUL_EMAIL` and
-  `OR_SIMUL_PASSWORD`. Run one or two cases at most. It costs a few cents and
+- Live check against the running stack: `backend/.venv/bin/python evals/run.py [case ...]`, with `SIMULORA_EMAIL` and
+  `SIMULORA_PASSWORD`. Run one or two cases at most. It costs a few cents and
   checks the scenarios only, so read the answers too. Only Gemini has been tried live.
 
 ## Business systems (`backend/data/`, `connectors/src/`, `demo/`)

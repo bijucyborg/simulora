@@ -26,7 +26,7 @@ services:
       retries: 12
 
   example-systems:  # stand-ins for a workforce planner and a TMS
-    image: or-simul:${OR_SIMUL_VERSION:-dev}
+    image: simulora:${SIMULORA_VERSION:-dev}
     command: ["uvicorn", "--app-dir", "/demo", "systems:app", "--host", "0.0.0.0", "--port", "8200"]
     ports: ["127.0.0.1:${DEMO_SYSTEMS_PORT:-8200}:8200"]
     volumes: ["./demo:/demo:ro"]
@@ -38,12 +38,12 @@ services:
       retries: 12
 
   example-data:  # fills the ERP, moves its dates to next week and connects all three systems; then ends
-    image: or-simul:${OR_SIMUL_VERSION:-dev}
+    image: simulora:${SIMULORA_VERSION:-dev}
     command: ["sh", "-c", "python /demo/seed_erp.py && python /demo/connect_systems.py"]
     environment:
       PYTHONPATH: /srv
       DB_HOST: postgres
-      DB_USER: orsimul_app
+      DB_USER: simulora_app
       DB_PASSWORD: ${APP_DB_PASSWORD}
       SECRET_KEY: ${SECRET_KEY:-}
       CONNECTOR_URL: http://connectors:8100

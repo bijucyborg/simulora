@@ -75,7 +75,7 @@ class Tool:
 TOOLS: list[Tool] = []
 
 
-def tool(did: str, by: str = "or-simul", light: bool = False):
+def tool(did: str, by: str = "Simulora", light: bool = False):
     """Offer a function to the model. Its parameters after the first become the tool's input."""
     def register(fn):
         hints = get_type_hints(fn)

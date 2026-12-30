@@ -12,7 +12,7 @@ export interface Entry {
 }
 export interface Section { title: string; help: string; rows: { label: string; entries: Entry[] }[] }
 export interface Pack { name: PackName; title: string; about: string; questions: string[] }
-export type PackName = "load_planning" | "shift_planning";
+export type PackName = "load_planning" | "process_simulation" | "shift_planning";
 export type RunStatus = "queued" | "running" | "succeeded" | "failed";
 
 interface Named { id: string; name: string }
@@ -31,6 +31,17 @@ export interface LoadData {
   services: (Named & { mode: "truck" | "rail" | "vessel"; departs_minute: number; arrives_minute: number })[];
   pallet: { length_mm: number; width_mm: number; deck_height_mm: number };
 }
+export interface ProcessStage {
+  id: string; name: string; workstations: number; mean_minutes: number;
+  variability: number; absent_percent: number; rework_percent: number; rework_to_stage_id: string;
+}
+export interface ProcessRoute { id: string; name: string; share_percent: number; stages: string[] }
+export interface ProcessData {
+  name: string; start_date: string; operating_hours_per_day: number; arrivals_per_day: number;
+  extra_workstations_budget: number; target_wait_minutes: number;
+  target_utilization_min: number; target_utilization_max: number;
+  stages: ProcessStage[]; routes: ProcessRoute[];
+}
 interface ScenarioBase {
   id: string; name: string; parent_id: string | null; assumptions: Section[]; caution: string;
   origin: { systems: string[]; read_at: string; notes: string[]; steps?: string[] } | null;
@@ -38,7 +49,10 @@ interface ScenarioBase {
   run: { id: string; status: RunStatus; error: string | null } | null;
 }
 export type Scenario = ScenarioBase & (
-  { pack: "shift_planning"; data: ShiftData } | { pack: "load_planning"; data: LoadData });
+  { pack: "shift_planning"; data: ShiftData }
+  | { pack: "load_planning"; data: LoadData }
+  | { pack: "process_simulation"; data: ProcessData }
+);
 
 export interface Figure { label: string; value: number | string; unit: string; currency: string }
 export interface Method {
@@ -71,6 +85,40 @@ export interface LoadResult {
   method?: Method;
   plan: { status: string; pallets: Pallet[]; containers: Container[]; unshipped: { pallet_id: string; reason: string }[] };
   reliability: { container_on_time: Record<string, number> } | null;
+  figures: Figure[];
+}
+export interface ProcessResult {
+  method?: Method;
+  plan: {
+    status: string;
+    bottleneck_stage_id: string;
+    theoretical_capacity_per_day: number;
+    rework_amplification: number;
+    added_workstations: Record<string, number>;
+    stages: {
+      stage_id: string; base_workstations: number; added_workstations: number; total_workstations: number;
+      effective_minutes_per_unit: number; expected_visits_per_day: number; analytical_utilization: number; capacity_per_day: number;
+    }[];
+  };
+  reliability: {
+    runs: number;
+    throughput_per_day: number; throughput_p10: number; throughput_p90: number;
+    mean_cycle_minutes: number; p50_cycle_minutes: number; p95_cycle_minutes: number;
+    mean_wait_minutes: number; p50_wait_minutes: number; p95_wait_minutes: number;
+    within_target_wait: number; rework_rate: number; peak_utilization: number; bottleneck_stage_id: string;
+    stages: {
+      stage_id: string; workstations: number; busy_share: number;
+      mean_queue: number; max_queue: number; mean_wait_minutes: number; rework_count_per_day: number;
+    }[];
+    timeline: {
+      minute: number; label: string; completed: number; reworked: number; in_queues: number;
+      stages: { stage_id: string; queue: number; busy: number; capacity: number; utilization: number }[];
+    }[];
+    frontier: {
+      extra_workstations: number; allocation: Record<string, number>;
+      throughput_per_day: number; mean_wait_minutes: number; peak_utilization: number;
+    }[];
+  } | null;
   figures: Figure[];
 }
 export interface Step { did: string; by: string; seconds: number; run_id: string | null; corrected: boolean }

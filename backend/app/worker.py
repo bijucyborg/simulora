@@ -17,7 +17,7 @@ from .db import make_engine, make_sessions
 from .jobs import RUN_PLAN, run_plan
 from .models import FIRST
 
-ALIVE = Path("/tmp/orsimul-worker-alive")  # touched while the event loop is healthy
+ALIVE = Path("/tmp/simulora-worker-alive")  # touched while the event loop is healthy
 
 
 async def beat() -> None:

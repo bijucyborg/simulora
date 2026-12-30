@@ -4,7 +4,7 @@ set -eu
 cd "$(dirname "$0")/.."
 umask 077
 mkdir -p backups
-file="backups/orsimul-$(date +%Y%m%d-%H%M%S).dump"
-docker compose exec -T postgres pg_dump -U orsimul -Fc orsimul > "$file.part"
+file="backups/simulora-$(date +%Y%m%d-%H%M%S).dump"
+docker compose exec -T postgres pg_dump -U simulora -Fc simulora > "$file.part"
 mv "$file.part" "$file"
 echo "$file"

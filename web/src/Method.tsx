@@ -44,7 +44,7 @@ function Repeat({ run, method }: { run: string; method: Made }) {
       <div role="status">
         {theirs && (theirs.result === mine.result
           ? <p className="good">Identical. The new plan has the same fingerprint, <code>{theirs.result.slice(0, 16)}</code>.</p>
-          : <p className="alert">{theirs.code !== mine.code ? "The new plan is different, because or-simul was updated after this one was made."
+          : <p className="alert">{theirs.code !== mine.code ? "The new plan is different, because Simulora was updated after this one was made."
             : !again.repeatable || !method.repeatable ? "The new plan is different. The computer was so busy that a search had to be stopped early."
             : "The new plan is different. This can happen if this one was made on another kind of computer. Otherwise it is a fault, please report it."}</p>)}
         {state === "failed" && <p className="alert">The plan could not be made again. Please try again.</p>}
@@ -103,7 +103,7 @@ export function Method({ run, method }: { run: string; method?: Made }) {
             <ul className="rules">{method.tests.map((t) => <li key={t.name}>{t.name}: {VERDICT[t.result]}<small>{t.text}</small></li>)}</ul>
           </li>}
         </ol>
-      </> : <p className="note">This plan was made before or-simul kept a record of each step. Plan it again to get one. You can still check it now.</p>}
+      </> : <p className="note">This plan was made before Simulora kept a record of each step. Plan it again to get one. You can still check it now.</p>}
 
       <h2>Check it yourself</h2>
       <p>This runs the separate check and the simulation again on the saved plan. An untouched plan gives exactly the same result.</p>
@@ -140,7 +140,7 @@ export function Method({ run, method }: { run: string; method?: Made }) {
           <li key={t.name}><a href={t.url} target="_blank" rel="noreferrer">{t.name}</a> {t.version} {t.role}.
             <small>By {t.maker}. Free to use, under the {t.licence} licence.</small></li>
         ))}</ul>
-        {!method.ai_key_here && <p className="quiet">They ran in a separate part of or-simul that has no key for any AI model.</p>}
+        {!method.ai_key_here && <p className="quiet">They ran in a separate part of Simulora that has no key for any AI model.</p>}
       </>}
     </div>
   );

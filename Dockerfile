@@ -24,7 +24,7 @@ COPY backend/sim sim
 COPY LICENSE NOTICE ./
 COPY --from=web /web/dist web
 ENV PATH=/srv/.venv/bin:$PATH PYTHONUNBUFFERED=1
-RUN useradd --system --uid 10001 orsimul
-USER orsimul
+RUN useradd --system --uid 10001 simulora
+USER simulora
 EXPOSE 8000
 CMD ["uvicorn", "--factory", "app.main:create_app", "--host", "0.0.0.0", "--port", "8000"]

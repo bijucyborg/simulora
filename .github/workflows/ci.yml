@@ -12,10 +12,10 @@ jobs:
       postgres:
         image: postgres:17-alpine
         env:
-          POSTGRES_USER: orsimul
+          POSTGRES_USER: simulora
           POSTGRES_PASSWORD: ci-only
         ports: ["5432:5432"]
-        options: --health-cmd "pg_isready -U orsimul" --health-interval 5s --health-retries 20
+        options: --health-cmd "pg_isready -U simulora" --health-interval 5s --health-retries 20
     env:
       TEST_DB_PORT: "5432"
       TEST_DB_PASSWORD: ci-only
@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - run: uv sync --frozen
-      - run: .venv/bin/ruff check . ../tests ../scripts ../demo
+      - run: .venv/bin/ruff check . ../tests ../scripts ../demo ../sdk
       - run: .venv/bin/python -m pytest -q -n 2
       - run: uv sync --frozen --no-dev
       - run: .venv/bin/python ../scripts/check_licenses.py --python --npm ../connectors/package-lock.json --npm ../web/package-lock.json

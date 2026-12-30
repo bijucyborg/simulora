@@ -4,17 +4,20 @@ from __future__ import annotations
 import hashlib
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Annotated, Any
 
 from fastapi import Depends, HTTPException, Request
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from .config import Settings
 from .db import make_sessions
-from .models import Activity, Membership, SignIn, User, Workspace
+from .models import Activity, ApiToken, Membership, SignIn, User, Workspace
 
-COOKIE = "orsimul_session"
+COOKIE = "simulora_session"
+TOKEN_ROLES = frozenset({"viewer", "planner"})
+_TOUCH_EVERY = timedelta(minutes=5)
 
 
 class Right(StrEnum):
@@ -54,6 +57,12 @@ class Access:
 def hashed(token: str) -> bytes:
     """For long random tokens only. Passwords use Argon2."""
     return hashlib.sha256(token.encode()).digest()
+
+
+def _bearer(request: Request) -> str | None:
+    header = request.headers.get("authorization", "")
+    scheme, _, value = header.partition(" ")
+    return value.strip() if scheme.lower() == "bearer" and value.strip() else None
 
 
 async def current_user(request: Request) -> User | None:
@@ -98,8 +107,34 @@ async def _team_admin(request: Request) -> User:
     return user
 
 
+async def _from_token(workspace_id: uuid.UUID, right: Right, bearer: str, request: Request) -> Access:
+    """Authenticate a workspace-scoped API token under PostgreSQL RLS."""
+    state = request.app.state
+    sessions = make_sessions(state.engine, workspace_id)
+    now = datetime.now(UTC)
+    async with sessions.begin() as session:
+        row = (await session.execute(
+            select(ApiToken, User).join(User, User.id == ApiToken.created_by).where(
+                ApiToken.token == hashed(bearer),
+                ApiToken.workspace_id == workspace_id,
+                or_(ApiToken.expires_at.is_(None), ApiToken.expires_at > func.now()),
+            )
+        )).first()
+        if row is None:
+            raise HTTPException(401, "This API key is not valid for this workspace, or it has expired.")
+        api_token, creator = row
+        if api_token.role not in TOKEN_ROLES or right not in ROLES[api_token.role]:
+            raise HTTPException(403, f"This API key ({api_token.role}) does not allow this.")
+        if api_token.last_used_at is None or (now - api_token.last_used_at) > _TOUCH_EVERY:
+            api_token.last_used_at = now
+        role = api_token.role
+    return Access(creator, workspace_id, role, sessions, state.settings, state.model)
+
+
 def needs(right: Right):
     async def check(workspace_id: uuid.UUID, request: Request) -> Access:
+        if bearer := _bearer(request):
+            return await _from_token(workspace_id, right, bearer, request)
         user = await _signed_in(request)
         state = request.app.state
         async with state.sessions() as session:

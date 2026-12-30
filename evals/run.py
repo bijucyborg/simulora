@@ -2,7 +2,7 @@
 
     backend/.venv/bin/python evals/run.py [name ...]
 
-Signs in with OR_SIMUL_EMAIL and OR_SIMUL_PASSWORD, and uses the first workspace of this person.
+Signs in with SIMULORA_EMAIL and SIMULORA_PASSWORD, and uses the first workspace of this person.
 Costs a few cents per run. Each case checks what was put in the scenario, not the wording of the reply.
 """
 from __future__ import annotations
@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 
-URL = os.environ.get("OR_SIMUL_URL", "http://localhost:8080")
+URL = os.environ.get("SIMULORA_URL", "http://localhost:8080")
 
 
 def by_id(items):
@@ -101,8 +101,8 @@ def run(name):
     messages, check, planned = CASES[name]
     began = time.monotonic()
     with httpx.Client(base_url=URL, timeout=900) as client:
-        client.post("/api/sign-in", json={"email": os.environ["OR_SIMUL_EMAIL"],
-                                          "password": os.environ["OR_SIMUL_PASSWORD"]}).raise_for_status()
+        client.post("/api/sign-in", json={"email": os.environ["SIMULORA_EMAIL"],
+                                          "password": os.environ["SIMULORA_PASSWORD"]}).raise_for_status()
         client.workspace = f"/api/workspaces/{client.get('/api/session').json()['workspaces'][0]['id']}"
         conversation = client.post(f"{client.workspace}/conversations").json()["id"]
         problems, steps = [], []

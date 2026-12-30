@@ -16,7 +16,8 @@ ALLOWED = {  # written out by hand, so that a wrong declaration in the code is n
     "PATCH ": "admin", "DELETE ": "admin", "GET /members": "admin", "PUT /members/{user_id}": "admin",
     "DELETE /members/{user_id}": "admin", "POST /members/{user_id}/new-password": "admin", "POST /invitations": "admin",
     "DELETE /invitations/{link_id}": "admin", "GET /activity": "admin", "PUT /model": "admin", "POST /model/test": "admin",
-    "GET /model": "view", "GET /conversations": "view", "GET /conversations/{conversation_id}": "view",
+    "GET /model": "view", "GET /packs": "view", "GET /tokens": "admin", "POST /tokens": "admin", "DELETE /tokens/{token_id}": "admin",
+    "GET /conversations": "view", "GET /conversations/{conversation_id}": "view",
     "GET /conversations/{conversation_id}/scenarios": "view", "GET /compare": "view", "GET /runs/{run_id}": "view",
     "GET /runs/{run_id}/export.xlsx": "view", "POST /runs/{run_id}/check": "view", "GET /runs/{run_id}/record": "view",
     "GET /conversations/{conversation_id}/answers/{place}/record": "plan", "POST /runs/{run_id}/repeat": "plan", "GET /systems": "view", "GET /systems/kinds": "view",
@@ -31,8 +32,8 @@ PUBLIC = {"GET /health/live", "GET /health/ready", "GET /api/session", "POST /ap
 
 
 def endpoints():
-    from app import auth, chat, connections, plans, sso, systems, workspaces
-    inner = [r for m in (auth, sso, workspaces, chat, plans, systems, connections) for r in m.router.routes]
+    from app import auth, chat, connections, plans, sso, systems, tokens, workspaces
+    inner = [r for m in (auth, sso, workspaces, tokens, chat, plans, systems, connections) for r in m.router.routes]
     direct = [r for r in create_app().routes if isinstance(r, APIRoute) and r.path not in {x.path for x in inner}]
     for r in [*inner, *direct]:
         declared = [d.call.declares for d in r.dependant.dependencies if hasattr(d.call, "declares")]
@@ -62,7 +63,7 @@ def test_every_endpoint_with_every_role_and_a_stranger(client, settings):
         "stranger": person(settings, "admin", new_workspace(settings))[1], "owner elsewhere": person(settings, None, owner=True)[1]}
     for method, path, [right] in list(endpoints()):
         url = path.replace("{workspace_id}", str(FIRST))
-        for name in ("user_id", "link_id", "conversation_id", "scenario_id", "run_id", "system_id", "data_set_id"):
+        for name in ("user_id", "link_id", "token_id", "conversation_id", "scenario_id", "run_id", "system_id", "data_set_id"):
             url = url.replace("{" + name + "}", str(uuid.uuid4()))
         if right == "public":
             continue
@@ -115,7 +116,7 @@ async def test_the_database_keeps_workspaces_apart(settings):
             await c.execute("SELECT set_config('app.workspace', $1, true)", str(other))
             assert await c.fetchval("SELECT count(*) FROM activity") == 0
             assert await c.execute("DELETE FROM activity") == "DELETE 0"
-        for sql in (f"INSERT INTO activity (workspace_id, who, what) VALUES ('{FIRST}', 'a', 'b')", "SET ROLE orsimul",
+        for sql in (f"INSERT INTO activity (workspace_id, who, what) VALUES ('{FIRST}', 'a', 'b')", "SET ROLE simulora",
                     "ALTER TABLE activity DISABLE ROW LEVEL SECURITY", "DELETE FROM alembic_version"):
             with pytest.raises(asyncpg.InsufficientPrivilegeError):
                 await c.execute(sql)

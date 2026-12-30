@@ -9,12 +9,13 @@ import { ROLES, useLink, useMe } from "./me";
 import { Settings } from "./Settings";
 import { Start } from "./Start";
 import { Systems } from "./Systems";
+import { Tokens } from "./Tokens";
 import type { Conversation, Message, ModelState, Pack, PackName, PlanWish, Scenario, System } from "./types";
 import { madeAt } from "./units";
 import { PlanView } from "./PlanView";
 
 type Pane = "list" | "chat" | "plan";
-const PAGES = ["settings", "systems", "members", "account", "new-workspace"] as const;
+const PAGES = ["settings", "tokens", "systems", "members", "account", "new-workspace"] as const;
 /** Addresses look like #/w/<workspace>/c/<conversation>. */
 const route = () => {
   const [, , , page, id] = location.hash.split("/");
@@ -129,7 +130,7 @@ export function App() {
         Skip to content
       </a>
       <nav className="side" aria-label="Conversations">
-        <a className="brand" href={link("/")} onClick={() => setPane("chat")}><img src="/icon.svg" alt="" width="28" height="28" />or-simul</a>
+        <a className="brand" href={link("/")} onClick={() => setPane("chat")}><img src="/icon.svg" alt="" width="28" height="28" />Simulora</a>
         {me.workspaces.length > 1 ? (
           <label className="which"><span className="hidden">Workspace</span>
             <select value={me.workspace.id} onChange={(e) => { location.hash = `/w/${e.target.value}/`; }}>
@@ -158,6 +159,11 @@ export function App() {
             <strong>AI model</strong>
             <span>{model === null ? "Checking" : model.configured ? model.choice?.model : "Not set up yet"}</span>
           </a>
+          <a className="foot" href={link("/tokens")} aria-current={at.page === "tokens" ? "page" : undefined}
+            onClick={() => setPane("chat")}>
+            <strong>API keys &amp; MCP</strong>
+            <span>SDK and AI agents</span>
+          </a>
           {!me.workspace.personal && <a className="foot" href={link("/members")} aria-current={at.page === "members" ? "page" : undefined}
             onClick={() => setPane("chat")}><strong>Members</strong><span>Invite people, set roles</span></a>}</>}
         <a className="foot" href={link("/account")} aria-current={at.page === "account" ? "page" : undefined}
@@ -180,6 +186,7 @@ export function App() {
           <NewWorkspace onMade={async (made) => { await me.reload(); location.hash = `/w/${made}/members`; }} />
         </section>}
         {at.page === "settings" && me.can("admin") && <Settings model={model} onSaved={loadModel} />}
+        {at.page === "tokens" && me.can("admin") && <Tokens />}
         {at.page === "systems" && <Systems onChanged={() => guard(loadSystems)} />}
         {at.page === "start" && <Start packs={packs} model={model} systems={systems} onPlan={fromSystems} onSystems={() => guard(loadSystems)} onAsk={ask} onDemo={demo} />}
         {id && <Chat key={id} id={id} onSystems={() => guard(loadSystems)} messages={messages[id]} pending={pending[id]} model={model} onAsk={ask}

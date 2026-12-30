@@ -52,7 +52,7 @@ def test_bad_requests(client):
     assert client.post("~/runs", json={"pack": "nope"}).status_code == 404
     assert client.post("~/runs", json={"pack": "load_planning", "scenario": {}}).status_code == 422
     assert client.get(f"~/runs/{uuid.uuid4()}").status_code == 404
-    assert [p["name"] for p in client.get("/api/packs").json()] == ["load_planning", "shift_planning"]
+    assert [p["name"] for p in client.get("/api/packs").json()] == ["load_planning", "process_simulation", "shift_planning"]
 
 
 async def test_queued_and_stored_together_or_not_at_all(settings):

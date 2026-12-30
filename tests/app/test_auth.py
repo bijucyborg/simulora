@@ -285,7 +285,7 @@ def test_forged_answers_are_refused(company, client, settings):
     assert company("u3")[0] == "/#/sso/failed"
     Provider.sign_with = None
     _, state = company("u3")
-    client.cookies.set("orsimul_sso", state)
+    client.cookies.set("simulora_sso", state)
     again = client.get("/api/sso/callback", params={"state": state, "code": "x"}, follow_redirects=False)
     assert again.headers["location"] == "/#/sso/expired"
     client.become(person(settings, None, owner=True)[1])

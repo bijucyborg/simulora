@@ -3,7 +3,6 @@ import { Composer } from "./Composer";
 import { FromSystems } from "./FromSystems";
 import { useLink, useMe } from "./me";
 import type { ModelState, Pack, PackName, PlanWish, System } from "./types";
-import { UploadFile } from "./Upload";
 
 export function Start({ packs, model, systems, onAsk, onDemo, onPlan, onSystems }: {
   onSystems: () => void;
@@ -12,7 +11,6 @@ export function Start({ packs, model, systems, onAsk, onDemo, onPlan, onSystems 
   const { can } = useMe();
   const link = useLink();
   const [opening, setOpening] = useState<string | null>(null);
-  const [file, setFile] = useState("");
   const off = model !== null && !model.configured;
   if (!can("plan")) return (
     <section className="start">
@@ -24,12 +22,16 @@ export function Start({ packs, model, systems, onAsk, onDemo, onPlan, onSystems 
   return (
     <section className="start">
       <h1>What do you need to plan?</h1>
-      <p>Describe it the way you would to a colleague: who or what is available, what has to be done, and by when.</p>
-      <Composer label="Describe what you need to plan" disabled={off} onAsk={onAsk}
-        placeholder="We have 6 packers and need 400 kits by Friday. Who should work when?" />
+      <p>Describe it the way you would to a colleague—or attach a PDF case study, Word brief, Excel, or CSV file right in the box below.</p>
+      <Composer
+        label="Describe what you need to plan"
+        disabled={off}
+        canUpload={can("upload")}
+        onUploaded={onSystems}
+        onAsk={onAsk}
+        placeholder="We have 6 packers and need 400 kits by Friday. Who should work when?"
+      />
       {off && <p className="note">To use the chat, {can("admin") ? <>first <a href={link("/settings")}>set up an AI model</a></> : "an admin must first set up an AI model"}. The examples below work without one.</p>}
-      <div className="bring"><UploadFile onDone={(name) => { setFile(name); onSystems(); }} />
-        {file ? <p role="status"><strong>{file} is ready.</strong> Now describe above what you need.</p> : <p>Your people, orders or stock in an Excel or CSV file.</p>}</div>
       <FromSystems systems={systems} onPlan={onPlan} />
       <h2>Or open a worked example</h2>
       <ul className="examples">

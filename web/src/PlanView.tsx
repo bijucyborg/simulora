@@ -5,14 +5,16 @@ import { Compare } from "./Compare";
 import { LoadView } from "./LoadView";
 import { useMe } from "./me";
 import { Method } from "./Method";
+import { ProcessView } from "./ProcessView";
 import { Roster } from "./Roster";
-import type { Figure, LoadResult, Scenario, ShiftResult } from "./types";
+import type { Figure, LoadResult, ProcessResult, Scenario, ShiftResult } from "./types";
 import { figureText, madeAt } from "./units";
 
 const MAIN = {
   shift_planning: ["Labour cost", "People working", "Hours planned", "Chance that every order is on time",
     "Chance that the kits in the plan are on time"],
   load_planning: ["Freight cost", "Pallets", "Containers", "Chance that every container is on time"],
+  process_simulation: ["Throughput per day", "Average wait in queues", "Peak station utilization", "Bottleneck stage"],
 };
 type View = "plan" | "assumptions" | "method" | "compare";
 
@@ -21,6 +23,14 @@ function answer(scenario: Scenario, figures: Figure[]): { text: string; good: bo
   if (scenario.pack === "load_planning") {
     const left = n("Pallets not shipped");
     return { good: !left, text: left ? `${left} ${left === 1 ? "pallet" : "pallets"} cannot be shipped in time.` : "Everything can be shipped in time." };
+  }
+  if (scenario.pack === "process_simulation") {
+    const peak = n("Peak station utilization");
+    const neck = String(figures.find((f) => f.label === "Bottleneck stage")?.value ?? "");
+    const maxTarget = scenario.data.target_utilization_max / 100;
+    return peak > maxTarget
+      ? { good: false, text: `${neck || "A stage"} is overloaded at ${Math.round(peak * 100)}% utilization.` }
+      : { good: true, text: `The process runs smoothly — peak load is ${Math.round(peak * 100)}% at ${neck || "the busiest stage"}.` };
   }
   if (figures[0].value === "No plan is possible") return { good: false, text: "No plan is possible with these rules." };
   const late = n("Kits not finished in time");
@@ -37,7 +47,7 @@ export function PlanView({ scenarios, busy, reload }: { scenarios: Scenario[]; b
   const mayPlan = useMe().can("plan");
   const [chosen, setChosen] = useState(scenarios.at(-1)!.id);
   const [view, setView] = useState<View>("plan");
-  const [results, setResults] = useState<Record<string, ShiftResult | LoadResult>>({});
+  const [results, setResults] = useState<Record<string, ShiftResult | LoadResult | ProcessResult>>({});
   const [problem, setProblem] = useState("");
   const [reading, setReading] = useState(false);
   const count = useRef(scenarios.length);
@@ -122,6 +132,8 @@ export function PlanView({ scenarios, busy, reload }: { scenarios: Scenario[]; b
               {advice.length > 0 && <div className="note"><strong>What would help</strong><ul>{advice.map((a, i) => <li key={i}>{a.label === "Missing parts" && <strong>Missing: </strong>}{figureText(a)}</li>)}</ul></div>}
               {s.pack === "shift_planning"
                 ? <Roster data={s.data} result={result as ShiftResult} />
+                : s.pack === "process_simulation"
+                ? <ProcessView data={s.data} result={result as ProcessResult} />
                 : <LoadView key={run!.id} data={s.data} result={result as LoadResult} />}
             </>
           )}

@@ -24,6 +24,19 @@ from packs.load_planning.validate import validate as load_validate
 from packs.load_planning.verify import checked as load_checked
 from packs.load_planning.verify import verify as load_verify
 from packs.method import TOOLS, code_fingerprint, fingerprint, recording
+from packs.process_simulation import schema as process_schema
+from packs.process_simulation.assumptions import assumptions as process_assumptions
+from packs.process_simulation.demo import data as process_demo
+from packs.process_simulation.report import CAUTION as PROCESS_CAUTION
+from packs.process_simulation.report import COMPARISON_NOTE as PROCESS_NOTE
+from packs.process_simulation.report import figures as process_figures
+from packs.process_simulation.simulate import Settings as ProcessSettings
+from packs.process_simulation.simulate import simulate as process_simulate
+from packs.process_simulation.simulate import varied as process_varied
+from packs.process_simulation.solve import solve as process_solve
+from packs.process_simulation.validate import validate as process_validate
+from packs.process_simulation.verify import checked as process_checked
+from packs.process_simulation.verify import verify as process_verify
 from packs.shift_planning import schema as shift_schema
 from packs.shift_planning.assumptions import assumptions as shift_assumptions
 from packs.shift_planning.convert import sane as shift_sane
@@ -73,6 +86,12 @@ PACKS: dict[str, Pack] = {
         load_schema.Scenario, load_schema.Plan, load_validate, load_solve, load_verify, load_checked, load_simulate, load_varied,
         LoadSettings, load_figures, LOAD_NOTE, LOAD_CAUTION, load_assumptions,
         lambda plan: bool(plan.containers), load_demo.scenario, load_demo.QUESTIONS),
+    "process_simulation": Pack(
+        "Process & queue simulation",
+        "Multi-stage workflows, queues, bottlenecks, rework loops, and where to invest in new workstations.",
+        process_schema.Scenario, process_schema.Plan, process_validate, process_solve, process_verify, process_checked,
+        process_simulate, process_varied, ProcessSettings, process_figures, PROCESS_NOTE, PROCESS_CAUTION, process_assumptions,
+        lambda plan: plan.status != "no_solution", process_demo.scenario, process_demo.QUESTIONS),
     "shift_planning": Pack(
         "Shift planning",
         "Who works which shift at which station so that kits are packed on time.",

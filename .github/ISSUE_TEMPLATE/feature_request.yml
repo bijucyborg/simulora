@@ -1,0 +1,48 @@
+name: Feature Request / New Pack or Connector
+description: Suggest a new capability, composable block, domain pack, or read-only connector
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      options:
+        - New Domain Pack (e.g. Routing, Job-Shop, Inventory)
+        - New Composable Engine Block
+        - New Read-Only Connector (ERP / WMS / DB / API)
+        - Simulation or Optimization Capability
+        - Chat Assistant / Data Matching
+        - Web UI / Visualization / Export
+        - Admin, Security, or Deployment
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What operations problem are you trying to solve?
+      description: Describe the real-world planning or simulation workflow and who uses it.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: How should this work for end users or administrators?
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Current workarounds or alternatives
+      description: How do you handle this today (e.g., Excel, Simul8, custom scripts)?
+
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Willingness to contribute
+      options:
+        - label: I would be interested in helping implement or test this feature.
