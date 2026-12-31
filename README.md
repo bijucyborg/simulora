@@ -1,8 +1,4 @@
-<p align="center">
-  <a href="https://github.com/bijucyborg/simulora/raw/main/docs/assets/simulora-demo.mp4" title="Watch the 2-minute Simulora demo video">
-    <img src="docs/assets/demo-thumbnail.png" alt="Watch the Simulora demo — AI Planning. Zero Guesswork." width="100%" />
-  </a>
-</p>
+https://github.com/user-attachments/assets/8c2df3a0-ce0e-43ea-bbf7-7e21514ebb92
 
 <p align="center">
   <strong>The open-source, chat-first operations planning &amp; discrete-event simulation platform.</strong><br/>
