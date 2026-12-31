@@ -1,5 +1,7 @@
 <p align="center">
-  <img src="docs/assets/hero-banner.png" alt="Simulora — Chat-first operations planning & simulation" width="100%" />
+  <a href="https://github.com/bijucyborg/simulora/raw/main/docs/assets/simulora-demo.mp4" title="Watch the 2-minute Simulora demo video">
+    <img src="docs/assets/demo-thumbnail.png" alt="Watch the Simulora demo — AI Planning. Zero Guesswork." width="100%" />
+  </a>
 </p>
 
 <p align="center">
